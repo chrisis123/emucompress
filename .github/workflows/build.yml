@@ -144,7 +144,7 @@ jobs:
 
   macos:
     name: macos-${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }} # Dolphin needs Xcode 26
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -152,12 +152,18 @@ jobs:
         include:
           - arch: arm64
             runner: macos-26
+          # The icon service of the macos-26-intel image never answers, which hangs GUI programs.
           - arch: x86_64
-            runner: macos-26-intel
+            runner: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.3'
     steps:
       - uses: actions/checkout@v7
+
+      - name: Select Xcode 26
+        # Dolphin needs it; macos-15 defaults to Xcode 16.
+        if: matrix.runner == 'macos-15-intel'
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
 
       - name: Update Rust
         run: |
