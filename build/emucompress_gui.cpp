@@ -82,7 +82,7 @@ constexpr unsigned int DolphinNoteWiiGcz = 2;
 constexpr int ConversionKindIsoToZar = 6;
 constexpr int ConversionKindZarToXiso = 7;
 constexpr wchar_t ProgressClassName[] = L"EmucompressProgress";
-#define EMUCOMPRESS_VERSION L"0.72 beta"
+#define EMUCOMPRESS_VERSION L"0.73 beta"
 constexpr int ApplicationIconResourceId = 101;
 constexpr unsigned long long DualLayerDvdImageSize = 8547991552ULL;
 
