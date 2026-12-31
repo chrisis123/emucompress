@@ -8,6 +8,25 @@
 
 The GUI starts each conversion in the background so the window remains responsive. Build dependencies are loaded from DLLs beside the executable; keep those runtime DLLs in the same folder when moving the portable application.
 
+A Qt version of the same application, `emucompress-qt`, runs on Windows, Linux and macOS; see [Qt GUI](#qt-gui-windows-linux-macos). The usage notes below apply to both.
+
+> **Note:** The Linux and macOS builds have not been tested extensively yet. They pass the automated round-trip and start-up tests in CI but have had little real-world use. Keep your original files until you have verified the converted ones, and please report problems in the issue tracker.
+
+## Downloads
+
+Releases are published at https://github.com/chrisis123/emucompress/releases.
+
+| File | Contents |
+| --- | --- |
+| `emucompress-<version>-win-x64.zip` | Windows x64: the native GUI `emucompress_gui.exe` |
+| `emucompress-<version>-win-x64-qt.zip` | Windows x64: the Qt GUI `emucompress-qt.exe` and the command-line tool `emucompress-cli.exe` |
+| `emucompress-<version>-linux-x86_64.AppImage` | Linux x86_64 (glibc 2.35 or newer): the Qt GUI |
+| `emucompress-cli-<version>-linux-x86_64.AppImage` | Linux x86_64 (glibc 2.35 or newer): the command-line tool |
+| `emucompress-<version>-macos-arm64.tar.gz` | macOS 13.3 or newer on Apple silicon: `emucompress-qt.app` and `bin/emucompress-cli` |
+| `SHA256SUMS.txt` | SHA-256 checksums of the files above |
+
+Extract the Windows zip files into a folder of their own and keep all files together. On Linux, make an AppImage executable (`chmod +x emucompress-*.AppImage`) and run it; if it does not start because FUSE is unavailable, add `--appimage-extract-and-run`. The macOS package is only ad-hoc signed and not notarized, so macOS blocks the first start until you allow it in System Settings, Privacy & Security.
+
 ## Using the application
 
 1. Start `emucompress_gui.exe`.
@@ -31,11 +50,14 @@ The window uses a custom-drawn, DPI-aware layout (per-monitor scaling) and follo
    cargo build -p xdvdfs-ffi --release
    ```
 
-2. Fetch Dolphin's submodules, configure its x64 Visual Studio build, and build only the standalone `dolphin-rvz` shared-library target (do not build the default `ALL_BUILD` target):
+2. Fetch Dolphin and its submodules, add the DolphinRVZ library from `source\dolphin-patches`, configure Dolphin's x64 Visual Studio build, and build only the standalone `dolphin-rvz` shared-library target (do not build the default `ALL_BUILD` target):
 
    ```powershell
+   git submodule update --init source\dolphin
    git -C source\dolphin submodule update --init --recursive
-   cmake -S source\dolphin -B source\dolphin\build-x64 -G "Visual Studio 18 2026" -A x64 -DENABLE_QT=OFF -DENABLE_NOGUI=OFF -DENABLE_CLI_TOOL=OFF -DENABLE_AUTOUPDATE=OFF -DUSE_SYSTEM_LIBS=OFF -DENABLE_TESTS=OFF -DENABLE_CUBEB=OFF -DENABLE_ANALYTICS=OFF -DENABLE_VULKAN=OFF -DENABLE_SDL=OFF -DENABLE_LLVM=OFF -DUSE_MGBA=OFF -DUSE_RETRO_ACHIEVEMENTS=OFF -DUSE_DISCORD_PRESENCE=OFF -DUSE_UPNP=OFF
+   Copy-Item source\dolphin-patches\DolphinRVZ.cpp, source\dolphin-patches\DolphinRVZ.h source\dolphin\Source\Core\DiscIO\
+   git -C source\dolphin apply ../dolphin-patches/DiscIO-CMakeLists.patch
+   cmake -S source\dolphin -B source\dolphin\build-x64 -G "Visual Studio 18 2026" -A x64 -DENABLE_QT=OFF -DENABLE_NOGUI=OFF -DENABLE_CLI_TOOL=OFF -DENABLE_AUTOUPDATE=OFF -DUSE_SYSTEM_LIBS=OFF -DENABLE_TESTS=OFF -DENABLE_CUBEB=OFF -DENABLE_ANALYTICS=OFF -DENABLE_VULKAN=OFF -DENABLE_SDL=OFF -DENABLE_LLVM=OFF -DUSE_MGBA=OFF -DUSE_RETRO_ACHIEVEMENTS=OFF -DUSE_DISCORD_PRESENCE=OFF -DUSE_UPNP=OFF -DENCODE_FRAMEDUMPS=OFF
    cmake --build source\dolphin\build-x64 --config Release --target dolphin-rvz
    ```
 
@@ -47,7 +69,7 @@ The window uses a custom-drawn, DPI-aware layout (per-monitor scaling) and follo
    msbuild source\mame\build\vs2022\projects\windows\mame\vs2022\chdman_dll.vcxproj /p:Configuration=Release /p:Platform=x64
    ```
 
-   The result is `source\mame\build\vs2022\vs2022\bin\x64\Release\chdman.dll`, which the GUI build copies beside the executable. The full MAME source is at https://github.com/mamedev/mame.
+   The project targets the Visual Studio 2022 toolset; if only Visual Studio 2026 is installed, add `/p:PlatformToolset=v145`. The result is `source\mame\build\vs2022\vs2022\bin\x64\Release\chdman.dll`, which the GUI build copies beside the executable. The full MAME source is at https://github.com/mamedev/mame.
 
 4. Build `emucompress_gui.vcxproj` in Visual Studio using the `Release | x64` configuration. The project's post-build step stages `README.md`, `DolphinRVZ.dll`, its MSVC runtime dependencies, and any available conversion DLLs beside `emucompress_gui.exe`.
 
@@ -62,6 +84,51 @@ The application loads `chdman.dll` from the same directory as the executable. Th
 ```text
 build\bin\x64\Release\chdman.dll
 ```
+
+## Cross-platform CLI build (Linux, macOS)
+
+The root `CMakeLists.txt` builds chdman and xdvdfs without the Win32 GUI and without runtime DLL loading (both are linked statically). It produces the command-line tool `emucompress-cli` for Windows, Linux and macOS. Requirements: CMake 3.20+, a C++20 compiler and Rust/cargo; the zlib, zstd, FLAC, expat and utf8proc sources are in the repository.
+
+```bash
+cmake -S . -B build-cli -DCMAKE_BUILD_TYPE=Release -DEMUCOMPRESS_BUILD_QT_GUI=OFF
+cmake --build build-cli --target emucompress-cli -j 8
+build-cli/emucompress-cli chdman createcd -i game.cue -o game.chd
+build-cli/emucompress-cli xdvdfs pack <folder> game.xiso.iso
+```
+
+`EMUCOMPRESS_BUILD_DOLPHIN` (default `OFF`) also builds DolphinRVZ from `source/dolphin` and enables the CLI command `emucompress-cli dolphin <iso|rvz|wia|gcz> <input> <output>`. Dolphin is configured as its own top-level project (ExternalProject, output in `build-cli/dolphin/Binaries`) and needs CMake 3.25+ and GCC 12+, Clang 18+ or Xcode 26. On Linux it also needs `pkg-config` and the X11, udev and OpenGL development packages (`libx11-dev`, `libxi-dev`, `libxrandr-dev`, `libxext-dev`, `libudev-dev`, `libgl1-mesa-dev`, `libegl1-mesa-dev`). `.github/scripts/fetch-dolphin.sh` fetches the Dolphin submodule and adds the DolphinRVZ library to it.
+
+```bash
+bash .github/scripts/fetch-dolphin.sh
+cmake -S . -B build-cli -DCMAKE_BUILD_TYPE=Release -DEMUCOMPRESS_BUILD_QT_GUI=OFF -DEMUCOMPRESS_BUILD_DOLPHIN=ON
+cmake --build build-cli --target emucompress-cli -j 8
+```
+
+Always give `-j` a number: a bare `-j` starts unlimited compiler processes with Makefiles and can exhaust memory. The Dolphin job count defaults to the smaller of the CPU cores and RAM/2 GB and can be set with `-DEMUCOMPRESS_DOLPHIN_JOBS=<n>`.
+
+## Qt GUI (Windows, Linux, macOS)
+
+`EMUCOMPRESS_BUILD_QT_GUI` (default `ON`) also builds `emucompress-qt` when Qt 6.5+ Widgets is found (point CMake at it with `-DCMAKE_PREFIX_PATH=<Qt>/<version>/<compiler>`). It offers the same operations, batch processing, cancel and operation log as `emucompress_gui.exe`, but with native widgets, and links chdman, xdvdfs and ZArchive directly; GameCube/Wii operations need `-DEMUCOMPRESS_BUILD_DOLPHIN=ON`. On Linux and macOS, if the program folder is not writable (or inside an app bundle), the operation log is written to the user's application data folder (`~/.local/share/emucompress` on Linux, which also applies to the AppImage, and `~/Library/Application Support/emucompress` on macOS).
+
+On Windows, prepare `source\dolphin` as in step 2 of [Build](#build) (or run `.github/scripts/fetch-dolphin.sh` in Git Bash), build the `Release` configuration (it must match the Rust library's runtime), then add the Qt files with `windeployqt`:
+
+```powershell
+cmake -S . -B build-qt -DEMUCOMPRESS_BUILD_DOLPHIN=ON -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64
+cmake --build build-qt --config Release --target emucompress-qt --parallel 8
+C:\Qt\6.8.3\msvc2022_64\bin\windeployqt.exe --release build-qt\Release\emucompress-qt.exe
+```
+
+Qt is LGPL-3.0 and linked dynamically; keep `LICENSES/LGPL-3.0.txt`, `LICENSES/GPL-3.0.txt` and the separate Qt files with any binaries you share (see `THIRD_PARTY_NOTICES.md`).
+
+### Continuous integration
+
+`.github/workflows/build.yml` runs on pushes to `main`, pull requests and `v*` tags:
+
+- **Windows x64** (Visual Studio 2026): builds the native GUI, the Qt GUI and the CLI.
+- **Linux x86_64**: builds in an Ubuntu 22.04 container and creates the AppImages with `packaging/linux/build-appimages.sh`.
+- **macOS Apple silicon** (macOS 26, Xcode 26): builds the Qt GUI and the CLI.
+
+Each job runs `.github/scripts/smoke_test.py` (CHD, XISO, RVZ, WIA and GCZ round trips and a GUI start-up check), also against the packaged programs. A `v*` tag publishes the packages listed under [Downloads](#downloads) as a GitHub release.
 
 ## Xbox XDVDFS/XISO operations
 
@@ -171,4 +238,4 @@ Keep the executable and the DLLs staged into `build\bin\x64\Release\` together. 
 
 ## License
 
-emucompress is free software under the **GNU GPL, version 2 or (at your option) any later version** (see `LICENSE`). It ships with MAME chdman (BSD-3-Clause), xdvdfs (MIT), ZArchive (MIT-0, with its sha-2 code under Unlicense/0BSD), Zstandard (BSD-3-Clause) and Dolphin's disc code (GPL-2.0-or-later), each under its own license. `THIRD_PARTY_NOTICES.md` lists every bundled component, its copyright notice and where to get the corresponding source, and the `LICENSES` folder holds the full license texts. The build copies `LICENSE`, `THIRD_PARTY_NOTICES.md` and `LICENSES\` from the repository root next to the executable; keep them with the binaries when you redistribute them. The build fails if they are missing from the repository.
+emucompress is free software under the **GNU GPL, version 2 or (at your option) any later version** (see `LICENSE`). It ships with MAME chdman (BSD-3-Clause), xdvdfs (MIT), ZArchive (MIT-0, with its sha-2 code under Unlicense/0BSD), Zstandard (BSD-3-Clause) and Dolphin's disc code (GPL-2.0-or-later); the Qt GUI packages also include Qt (LGPL-3.0). Each is under its own license. `THIRD_PARTY_NOTICES.md` lists every bundled component, its copyright notice and where to get the corresponding source, and the `LICENSES` folder holds the full license texts. The build copies `LICENSE`, `THIRD_PARTY_NOTICES.md` and `LICENSES\` from the repository root next to the executable; keep them with the binaries when you redistribute them. The build fails if they are missing from the repository.
