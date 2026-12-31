@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=emucompress
+Comment=Convert and extract disc images
+Exec=emucompress-qt
+Icon=emucompress
+Categories=Utility;
+Terminal=false

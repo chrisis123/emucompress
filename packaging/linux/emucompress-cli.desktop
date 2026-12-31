@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=emucompress-cli
+Comment=Convert and extract disc images on the command line
+Exec=emucompress-cli
+Icon=emucompress
+Categories=Utility;
+Terminal=true
+NoDisplay=true

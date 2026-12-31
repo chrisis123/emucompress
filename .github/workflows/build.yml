@@ -1,0 +1,272 @@
+name: Build
+
+on:
+  push:
+    branches: [main, 'ci/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: linux-x86_64
+    runs-on: ubuntu-24.04
+    # Ubuntu 22.04 (glibc 2.35) keeps the AppImages usable on older distributions.
+    container: ubuntu:22.04
+    timeout-minutes: 150
+    env:
+      CC: gcc-12
+      CXX: g++-12
+      DEBIAN_FRONTEND: noninteractive
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # git must be installed before checkout so that submodules can be fetched.
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git file xz-utils build-essential g++-12 pkg-config \
+            python3 python3-pip \
+            libx11-dev libxi-dev libxrandr-dev libxext-dev libudev-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libfontconfig1 libfreetype6 libdbus-1-3 libglib2.0-0 libsm6 libice6 libx11-xcb1 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 \
+            libxcb-xkb1 libxcb-glx0
+          python3 -m pip install 'cmake>=3.25,<4.3'
+
+      - uses: actions/checkout@v7
+
+      - name: Fetch Dolphin and apply the DolphinRVZ additions
+        run: |
+          git config --global --add safe.directory '*'
+          bash .github/scripts/fetch-dolphin.sh
+
+      - name: Install Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: 6.8.3
+          cache: true
+          setup-python: false
+          install-deps: false
+
+      - name: Configure
+        run: |
+          cmake -S . -B out -DCMAKE_BUILD_TYPE=Release -DEMUCOMPRESS_BUILD_DOLPHIN=ON \
+            -DEMUCOMPRESS_BUILD_QT_GUI=ON -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+
+      # Dolphin sizes its own job count, so it is built on its own first.
+      - name: Build Dolphin
+        run: cmake --build out --target dolphin_build
+
+      - name: Build emucompress
+        run: cmake --build out --parallel 4
+
+      - name: Test
+        run: python3 .github/scripts/smoke_test.py out/emucompress-cli out/emucompress-qt
+
+      - name: Package AppImages
+        run: |
+          version=$(bash .github/scripts/version.sh)
+          bash packaging/linux/build-appimages.sh out dist "$version"
+          python3 .github/scripts/smoke_test.py \
+            "dist/emucompress-cli-$version-linux-x86_64.AppImage" \
+            "dist/emucompress-$version-linux-x86_64.AppImage"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emucompress-linux-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    name: macos-arm64
+    runs-on: macos-26 # Dolphin needs Xcode 26
+    timeout-minutes: 150
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.3'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch Dolphin and apply the DolphinRVZ additions
+        run: bash .github/scripts/fetch-dolphin.sh
+
+      # Qt 6.8.3 links the AGL framework, which the macOS 26 SDK no longer has.
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: 6.9.3
+          cache: true
+
+      - name: Configure
+        run: |
+          cmake -S . -B out -DCMAKE_BUILD_TYPE=Release -DEMUCOMPRESS_BUILD_DOLPHIN=ON \
+            -DEMUCOMPRESS_BUILD_QT_GUI=ON -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+
+      - name: Build Dolphin
+        run: cmake --build out --target dolphin_build
+
+      - name: Build emucompress
+        run: cmake --build out --parallel 3
+
+      - name: Test
+        run: |
+          python3 .github/scripts/smoke_test.py out/emucompress-cli \
+            out/emucompress-qt.app/Contents/MacOS/emucompress-qt
+
+      - name: Package
+        run: |
+          package=emucompress-$(bash .github/scripts/version.sh)-macos-arm64
+          cmake --install out --prefix "$package"
+          cp -R LICENSE THIRD_PARTY_NOTICES.md LICENSES build/README.md "$package/"
+          # Bundle the Qt frameworks, then ad-hoc sign (required on Apple silicon).
+          "$QT_ROOT_DIR/bin/macdeployqt" "$package/emucompress-qt.app"
+          codesign --force --deep --sign - "$package/emucompress-qt.app"
+          mkdir dist
+          tar -czf "dist/$package.tar.gz" "$package"
+
+      # Run the unpacked package without the Qt installation or the build tree's libraries.
+      - name: Test package
+        run: |
+          mkdir unpacked
+          tar -xzf dist/*.tar.gz -C unpacked
+          mv out out-hidden
+          mv "$QT_ROOT_DIR" "$QT_ROOT_DIR-hidden"
+          package=$(echo unpacked/emucompress-*)
+          SMOKE_GUI_PLATFORM=cocoa python3 .github/scripts/smoke_test.py "$package/bin/emucompress-cli" \
+            "$package/emucompress-qt.app/Contents/MacOS/emucompress-qt"
+          mv "$QT_ROOT_DIR-hidden" "$QT_ROOT_DIR"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emucompress-macos-arm64
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    name: windows-x86_64
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - name: Fetch Dolphin and apply the DolphinRVZ additions
+        shell: bash
+        run: bash .github/scripts/fetch-dolphin.sh
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: 6.8.3
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Configure
+        run: |
+          cmake -S . -B out -G "Visual Studio 18 2026" -A x64 -DEMUCOMPRESS_BUILD_DOLPHIN=ON `
+            -DEMUCOMPRESS_BUILD_QT_GUI=ON -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+
+      - name: Build Dolphin
+        run: cmake --build out --config Release --target dolphin_build
+
+      - name: Build Qt GUI and CLI
+        run: cmake --build out --config Release --parallel 4
+
+      - name: Build Win32 GUI
+        run: |
+          $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+            -latest -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          New-Item -ItemType Directory -Force source\dolphin\build-x64\Binaries | Out-Null
+          Copy-Item out\dolphin\Binaries\DolphinRVZ.dll source\dolphin\build-x64\Binaries\
+          & $msbuild source\mame\build\vs2022\projects\windows\mame\vs2022\chdman_dll.vcxproj `
+            /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145 /m /v:minimal /nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $msbuild build\emucompress_gui.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:minimal /nologo
+
+      - name: Package
+        run: |
+          $version = bash .github/scripts/version.sh
+          $win32 = "package\emucompress-$version-win-x64"
+          $qt = "package\emucompress-$version-win-x64-qt"
+          $release = 'build\bin\x64\Release'
+          New-Item -ItemType Directory -Force $win32, $qt, dist | Out-Null
+
+          Copy-Item "$release\*.exe", "$release\*.dll", "$release\*.md", "$release\LICENSE",
+            "$release\emucompress_icon.png" $win32
+          Copy-Item "$release\LICENSES" $win32 -Recurse
+
+          cmake --install out --config Release --prefix package\qt-install
+          Copy-Item package\qt-install\bin\* $qt -Recurse
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --no-translations --no-opengl-sw `
+            --no-system-d3d-compiler --no-system-dxc-compiler `
+            --skip-plugin-types tls,networkinformation,generic,iconengines,imageformats `
+            "$qt\emucompress-qt.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC145.CRT" -Directory |
+            Sort-Object FullName | Select-Object -Last 1
+          Copy-Item "$($crt.FullName)\*.dll" $qt
+
+          Compress-Archive "$win32\*" "dist\emucompress-$version-win-x64.zip"
+          Compress-Archive "$qt\*" "dist\emucompress-$version-win-x64-qt.zip"
+
+      # Run the packaged programs without the Qt installation on PATH.
+      - name: Test packages
+        run: |
+          $version = bash .github/scripts/version.sh
+          $win32 = "package\emucompress-$version-win-x64"
+          $qt = "package\emucompress-$version-win-x64-qt"
+          $qtRoot = $env:QT_ROOT_DIR -replace '/', '\'
+          $env:PATH = ($env:PATH -split ';' | Where-Object { -not ($_ -replace '/', '\').StartsWith($qtRoot) }) -join ';'
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          $env:SMOKE_GUI_PLATFORM = 'windows'
+          python .github\scripts\smoke_test.py "$qt\emucompress-cli.exe" "$qt\emucompress-qt.exe" "$win32\emucompress_gui.exe"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emucompress-windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" -- * --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "emucompress ${GITHUB_REF_NAME#v}" --generate-notes
