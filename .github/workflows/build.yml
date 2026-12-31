@@ -268,5 +268,6 @@ jobs:
         run: |
           cd dist
           sha256sum -- * > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" -- * --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "emucompress ${GITHUB_REF_NAME#v}" --generate-notes
+          # Options must come before "--"; everything after it is taken as a file name.
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "emucompress ${GITHUB_REF_NAME#v}" --generate-notes -- *
