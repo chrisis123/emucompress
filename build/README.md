@@ -147,6 +147,24 @@ Conversions run in a background thread. Progress is displayed in the shared bar 
 
 `Cancel operation` always asks for confirmation. For GameCube/Wii conversions the active conversion checks the cancel request through Dolphin's progress callback, removes an incomplete output, and ends the batch. ISO to ZAR (and the extraction phase of ZAR to XISO) behaves the same way and also removes its partial output and temporary folder. For XDVDFS and CHDMAN operations the current backend call cannot be interrupted safely; after confirmation that current file is allowed to finish, and the GUI skips the rest of the batch. Declining the confirmation leaves the current operation and batch unchanged. Closing the window while a conversion runs asks the same question: if the operation can be cancelled it is cancelled, otherwise the window stays open until the current file finishes. Either way the window closes only after the worker has finished, so the UI never blocks.
 
+## Operation log
+
+The `Logging: off` button in the header turns on an operation log. Logging is off by default, and the setting is not saved, so it resets when the application restarts. While it is on, each operation that starts and finishes is appended to `emucompress-log.jsonl` in the folder with `emucompress_gui.exe`.
+
+The log uses JSON Lines: one JSON object per line, UTF-8 without a byte-order mark, and LF line endings. Any text editor can open it, and any JSON parser can read it one line at a time. Events:
+
+- `logging_enabled` and `logging_disabled` mark when the toggle changes. `logging_enabled` also records the `log_file` path.
+- `start` records `time`, `operation`, and `input`.
+- `complete` records `time`, `operation`, `input`, `output`, `result` (`success`, `canceled`, or `failed`), `error` (filled only when failed), and `duration_ms`.
+
+Timestamps are UTC in ISO 8601 form, for example `2025-01-31T12:34:56.789Z`. Each batch item is logged separately. Requests rejected before an operation starts (such as a wrong input extension) are not logged. An operation that was already running when logging was turned on is not logged at completion. If the log file cannot be created when logging is turned on, the toggle stays off and an error is shown. Write errors during an operation are ignored.
+
+Example line (formatted here across lines; the file itself has one object per line):
+
+```json
+{"time":"2025-01-31T12:34:56.789Z","event":"start","operation":"ISO to XISO","input":"C:\\games\\game.iso"}
+```
+
 ## Portable runtime files
 
 Keep the executable and the DLLs staged into `build\bin\x64\Release\` together. The Rust XDVDFS DLL is a direct dependency; CHDMAN and DolphinRVZ are loaded dynamically for their respective operations. The MSVC runtime DLLs required by DolphinRVZ are also staged there. `README.md` is copied into the same folder and opened by the header `README` button.

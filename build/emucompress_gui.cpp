@@ -72,6 +72,7 @@ constexpr UINT_PTR IsoToWiaButtonId = 1026;
 constexpr UINT_PTR WiaToIsoButtonId = 1027;
 constexpr UINT_PTR IsoToGczButtonId = 1028;
 constexpr UINT_PTR GczToIsoButtonId = 1029;
+constexpr UINT_PTR LogToggleButtonId = 1030;
 // Values understood by DolphinDiscConvert in DolphinRVZ.dll.
 constexpr int DolphinFormatIso = 0;
 constexpr int DolphinFormatRvz = 1;
@@ -1453,7 +1454,142 @@ bool IsGameCubeImageInput(const std::wstring& input)
     return EndsWith(input, L".iso") || EndsWith(input, L".gcm");
 }
 
-bool DispatchOperation(UINT_PTR operation_id, const std::wstring& input)
+// Operation log: one JSON object per line (JSON Lines), UTF-8 without BOM, written next to the executable.
+bool operation_logging_enabled = false;
+bool log_run_active = false;
+std::wstring log_operation_name;
+std::wstring log_input_path;
+std::chrono::steady_clock::time_point log_start_time;
+
+std::wstring OperationLogPath()
+{
+    wchar_t module_path[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(nullptr, module_path, ARRAYSIZE(module_path));
+    if (length == 0 || length >= ARRAYSIZE(module_path))
+        return L"emucompress-log.jsonl";
+
+    std::wstring path(module_path, length);
+    const size_t separator = path.find_last_of(L"\\/");
+    path.resize(separator == std::wstring::npos ? 0 : separator + 1);
+    return path + L"emucompress-log.jsonl";
+}
+
+std::string JsonString(const std::string& utf8)
+{
+    static constexpr char hex[] = "0123456789abcdef";
+    std::string quoted = "\"";
+    for (const char ch : utf8)
+    {
+        const unsigned char c = static_cast<unsigned char>(ch);
+        switch (c)
+        {
+        case '"': quoted += "\\\""; break;
+        case '\\': quoted += "\\\\"; break;
+        case '\n': quoted += "\\n"; break;
+        case '\r': quoted += "\\r"; break;
+        case '\t': quoted += "\\t"; break;
+        default:
+            if (c < 0x20)
+            {
+                quoted += "\\u00";
+                quoted += hex[c >> 4];
+                quoted += hex[c & 0xF];
+            }
+            else
+            {
+                quoted += ch;
+            }
+            break;
+        }
+    }
+    quoted += '"';
+    return quoted;
+}
+
+std::string JsonString(const std::wstring& text)
+{
+    return JsonString(ToUtf8(text));
+}
+
+std::wstring UtcTimestamp()
+{
+    SYSTEMTIME now{};
+    GetSystemTime(&now);
+    wchar_t text[32]{};
+    wsprintfW(text, L"%04u-%02u-%02uT%02u:%02u:%02u.%03uZ", now.wYear, now.wMonth, now.wDay,
+        now.wHour, now.wMinute, now.wSecond, now.wMilliseconds);
+    return text;
+}
+
+bool WriteOperationLogObject(const std::vector<std::pair<const char*, std::string>>& fields)
+{
+    std::string line = "{";
+    for (size_t i = 0; i < fields.size(); ++i)
+    {
+        if (i > 0)
+            line += ',';
+        line += '"';
+        line += fields[i].first;
+        line += "\":";
+        line += fields[i].second;
+    }
+    line += "}\n";
+
+    HANDLE file = CreateFileW(OperationLogPath().c_str(), FILE_APPEND_DATA,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+
+    DWORD written = 0;
+    const BOOL ok = WriteFile(file, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
+    CloseHandle(file);
+    return ok != FALSE && static_cast<size_t>(written) == line.size();
+}
+
+std::wstring OperationName(UINT_PTR operation_id)
+{
+    wchar_t label[128]{};
+    GetWindowTextW(GetDlgItem(main_window, static_cast<int>(operation_id)), label, ARRAYSIZE(label));
+    return label[0] != L'\0' ? std::wstring(label) : L"operation " + std::to_wstring(operation_id);
+}
+
+void LogOperationStart(UINT_PTR operation_id, const std::wstring& input)
+{
+    log_run_active = false;
+    if (!operation_logging_enabled)
+        return;
+
+    log_operation_name = OperationName(operation_id);
+    log_input_path = input;
+    log_start_time = std::chrono::steady_clock::now();
+    log_run_active = WriteOperationLogObject({
+        {"time", JsonString(UtcTimestamp())},
+        {"event", JsonString("start")},
+        {"operation", JsonString(log_operation_name)},
+        {"input", JsonString(log_input_path)}});
+}
+
+void LogOperationComplete(const char* result, const std::wstring& error)
+{
+    const bool active = log_run_active;
+    log_run_active = false;
+    if (!active || !operation_logging_enabled)
+        return;
+
+    const long long duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - log_start_time).count();
+    WriteOperationLogObject({
+        {"time", JsonString(UtcTimestamp())},
+        {"event", JsonString("complete")},
+        {"operation", JsonString(log_operation_name)},
+        {"input", JsonString(log_input_path)},
+        {"output", JsonString(conversion_output)},
+        {"result", JsonString(result)},
+        {"error", JsonString(error)},
+        {"duration_ms", std::to_string(duration_ms)}});
+}
+
+bool StartOperation(UINT_PTR operation_id, const std::wstring& input)
 {
     switch (operation_id)
     {
@@ -1584,6 +1720,14 @@ bool DispatchOperation(UINT_PTR operation_id, const std::wstring& input)
         return false;
     }
     return conversion_active.load();
+}
+
+bool DispatchOperation(UINT_PTR operation_id, const std::wstring& input)
+{
+    if (!StartOperation(operation_id, input))
+        return false;
+    LogOperationStart(operation_id, input);
+    return true;
 }
 
 void StartNextBatchItem()
@@ -2232,6 +2376,8 @@ const wchar_t* TooltipFor(UINT_PTR id)
         return L"Go back to saving results next to the input file.";
     case CancelOperationButtonId:
         return L"Stop the running job and skip the remaining files of a batch. ISO to ZAR, ZAR extraction and GameCube/Wii (Dolphin) jobs stop right away; other Xbox and CHD jobs finish the current file first.";
+    case LogToggleButtonId:
+        return L"Append a record of each started and finished operation to emucompress-log.jsonl next to the program (one JSON object per line, plain UTF-8). Off by default and reset when the program restarts.";
     case ReadmeMenuItemId:
         return L"Open the README with usage notes and build details.";
     case AboutMenuItemId:
@@ -2463,11 +2609,15 @@ void LayoutUi(HWND window)
 
     HWND about = GetDlgItem(window, static_cast<int>(AboutMenuItemId));
     HWND readme = GetDlgItem(window, static_cast<int>(ReadmeMenuItemId));
+    HWND logging = GetDlgItem(window, static_cast<int>(LogToggleButtonId));
     const int about_width = ButtonWidth(dc, about, S(14));
     const int readme_width = ButtonWidth(dc, readme, S(14));
+    const int logging_width = ButtonWidth(dc, logging, S(14));
     PlaceControl(about, x1 - about_width, y + S(10), about_width, S(32));
     PlaceControl(readme, x1 - about_width - S(6) - readme_width, y + S(10), readme_width, S(32));
-    const int header_right = x1 - about_width - readme_width - S(24);
+    const int logging_x = x1 - about_width - S(6) - readme_width - S(6) - logging_width;
+    PlaceControl(logging, logging_x, y + S(10), logging_width, S(32));
+    const int header_right = logging_x - S(24);
     header_title_rc = {x0, y, header_right, y + S(32)};
     header_subtitle_rc = {x0, y + S(32), header_right, y + S(54)};
     y += S(54) + S(20);
@@ -2621,12 +2771,48 @@ void CreateUi(HWND window)
     cancel_operation_button = CreateUiButton(
         window, CancelOperationButtonId, L"Cancel operation", ButtonKind::Danger, true);
     SetCancelButtonEnabled(false);
+    CreateUiButton(window, LogToggleButtonId, L"Logging: off", ButtonKind::Ghost, false);
     CreateUiButton(window, ReadmeMenuItemId, L"README", ButtonKind::Ghost, false);
     CreateUiButton(window, AboutMenuItemId, L"About", ButtonKind::Ghost, false);
 
     UpdateControlStates(window);
     DragAcceptFiles(window, TRUE);
     LayoutUi(window);
+}
+
+void UpdateLogToggleButton(HWND window)
+{
+    SetWindowTextW(GetDlgItem(window, static_cast<int>(LogToggleButtonId)),
+        operation_logging_enabled ? L"Logging: on" : L"Logging: off");
+    LayoutUi(window);
+}
+
+void ToggleOperationLogging(HWND window)
+{
+    if (operation_logging_enabled)
+    {
+        WriteOperationLogObject({
+            {"time", JsonString(UtcTimestamp())},
+            {"event", JsonString("logging_disabled")}});
+        operation_logging_enabled = false;
+        SetStatus(L"Operation logging off.");
+    }
+    else
+    {
+        const bool written = WriteOperationLogObject({
+            {"time", JsonString(UtcTimestamp())},
+            {"event", JsonString("logging_enabled")},
+            {"log_file", JsonString(OperationLogPath())}});
+        if (!written)
+        {
+            MessageBoxW(window, (L"Unable to write the log file:\n" + OperationLogPath()).c_str(),
+                L"emucompress", MB_OK | MB_ICONERROR);
+            return;
+        }
+        operation_logging_enabled = true;
+        SetStatus(L"Operation logging on. Writing to " + OperationLogPath());
+    }
+    UpdateLogToggleButton(window);
 }
 
 void FitWindowToContent()
@@ -2775,6 +2961,11 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             }
             return 0;
         }
+        if (HIWORD(wparam) == BN_CLICKED && LOWORD(wparam) == LogToggleButtonId)
+        {
+            ToggleOperationLogging(window);
+            return 0;
+        }
         if (HIWORD(wparam) == BN_CLICKED && LOWORD(wparam) == CancelOperationButtonId)
         {
             RequestCancelOperation(window);
@@ -2913,10 +3104,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
                     completion += L" - note: this is an NKit image, so the output is still NKit and not the original disc.";
                 }
             }
+            LogOperationComplete("success", L"");
             SetStatus(completion);
         }
         else
         {
+            const bool canceled = status == XDVDFS_CANCELLED || (cancel_current_operation && conversion_kind.load() == 5);
+            LogOperationComplete(canceled ? "canceled" : "failed", canceled ? L"" : ToWide(error.c_str()));
             SetStatus(status == XDVDFS_CANCELLED || (cancel_current_operation && conversion_kind.load() == 5)
                 ? L"Current conversion canceled."
                 : L"Conversion failed (" + std::to_wstring(status) + L"): " + ToWide(error.c_str()));
