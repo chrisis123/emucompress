@@ -1085,6 +1085,37 @@ std::error_condition cdrom_file::parse_metadata(chd_file *chd, toc &toc)
 			toc.flags |= CD_FLAG_GDROM;
 	}
 
+	// emucompress 0.73 to 0.81 marked sessions with "CHSE" entries preceding the tracks of each session
+	if (toc.numtrks > 0 && toc.numsessions == 1 && !(toc.flags & CD_FLAG_GDROM))
+	{
+		int session = 1;
+		for (uint32_t index = 0; ; index++)
+		{
+			std::vector<uint8_t> entry;
+			chd_metadata_tag tag;
+			uint8_t flags;
+			err = chd->read_metadata(CHDMETATAG_WILDCARD, index, entry, tag, flags);
+			if (err == chd_file::error::METADATA_NOT_FOUND)
+				break;
+			else if (err)
+				return err;
+
+			const std::string text(entry.begin(), entry.end());
+			int tracknum;
+			if (tag == CHD_MAKE_TAG('C','H','S','E'))
+			{
+				if (sscanf(text.c_str(), "SESSION:%d", &session) != 1)
+					return chd_file::error::INVALID_DATA;
+			}
+			else if (session > 1 && sscanf(text.c_str(), "TRACK:%d", &tracknum) == 1 && tracknum >= 1 && tracknum <= toc.numtrks)
+			{
+				toc.tracks[tracknum - 1].session = session - 1;
+				toc.numsessions = session;
+				toc.flags |= CD_FLAG_MULTISESSION;
+			}
+		}
+	}
+
 	// if any tracks were found this way, check that they're contiguous
 	if (toc.numtrks > 0)
 	{
@@ -1208,7 +1239,8 @@ std::error_condition cdrom_file::write_metadata(chd_file *chd, const toc &toc)
 
 			err = chd->write_metadata(GDROM_TRACK_METADATA_TAG, metaindex, metadata);
 		}
-		else if (sessionnum > 0)
+		// sessionnum stays at its unsigned "none" value on single-session discs
+		else if (toc.numsessions > 1 && sessionnum > 0)
 		{
 			metadata = util::string_format(CDROM_TRACK_METADATA3_FORMAT, sessionnum + 1, i + 1, get_type_string(track.trktype),
 					get_subtype_string(track.subtype), track.frames, track.pregap,

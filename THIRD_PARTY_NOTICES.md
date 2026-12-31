@@ -63,6 +63,12 @@ trademark of Gregory Ember. The Windows ARM64 `chdman.dll` is built from the
 same sources with the root `CMakeLists.txt`, which adds
 `build/cli/chdman_platform.cpp` (GPL-2.0-or-later).
 
+The MAME sources are a snapshot of upstream commit `89cb461` with these
+emucompress changes: `chdman_dll.cpp` is added, `chdcodec.cpp` aligns LZMA
+allocations (needed on ARM64), and `cdrom.cpp` fixes the metadata written for
+single-session discs and still reads the session markers written by emucompress
+0.73 to 0.81.
+
 Libraries statically linked into `chdman.dll`:
 
 | Library | License | Text |
