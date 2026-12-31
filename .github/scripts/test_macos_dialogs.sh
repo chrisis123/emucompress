@@ -26,6 +26,16 @@ for button in 'Choose files...' 'Change...'; do
     # perl provides the timeout that macOS lacks. It has to set DYLD_INSERT_LIBRARIES itself
     # because macOS removes that variable when a system program is started.
     EMUCOMPRESS_PROBE_BUTTON=$button QT_QPA_PLATFORM=cocoa \
-        perl -e 'alarm 60; $ENV{DYLD_INSERT_LIBRARIES} = shift; exec @ARGV' "$probe" "$program" || failed=1
+        perl -e 'alarm 180; $ENV{DYLD_INSERT_LIBRARIES} = shift; exec @ARGV' "$probe" "$program" &
+    pid=$!
+    for _ in $(seq 90); do
+        kill -0 $pid 2>/dev/null || break
+        sleep 1
+    done
+    # Show where the program is stuck if it has not finished yet.
+    if kill -0 $pid 2>/dev/null; then
+        sample $pid 2 -mayDie || true
+    fi
+    wait $pid || failed=1
 done
 exit $failed

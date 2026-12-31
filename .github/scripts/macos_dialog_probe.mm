@@ -44,6 +44,7 @@ void ClickButton()
 		if (!button || button->text() != text)
 			continue;
 		QTimer::singleShot(5000, qApp, [] { CheckPanel(); });
+		std::fprintf(stderr, "dialog probe: clicking the button\n");
 		button->click(); // Returns only when the dialog is closed.
 		Finish(false, "the dialog did not stay open");
 	}
@@ -55,6 +56,7 @@ __attribute__((constructor)) static void StartProbe()
 {
 	if (!std::getenv("EMUCOMPRESS_PROBE_BUTTON"))
 		return;
+	std::fprintf(stderr, "dialog probe: loaded\n");
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
 		// Leave the dispatch block first: the file panel needs the main queue.
 		QTimer::singleShot(0, qApp, [] { ClickButton(); });
