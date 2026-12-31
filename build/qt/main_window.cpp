@@ -221,12 +221,7 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 	auto *drop_layout = new QHBoxLayout(drop_zone_);
 	drop_layout->setContentsMargins(20, 14, 20, 14);
 	auto *drop_icon = new QLabel;
-#ifdef Q_OS_MACOS
-	// The macOS style asks IconServices for drive icons, which can block start-up indefinitely.
-	drop_icon->setPixmap(windowIcon().pixmap(40, 40));
-#else
 	drop_icon->setPixmap(style()->standardIcon(QStyle::SP_DriveDVDIcon).pixmap(40, 40));
-#endif
 	drop_layout->addWidget(drop_icon);
 	auto *drop_text = new QVBoxLayout;
 	drop_title_ = new QLabel;
