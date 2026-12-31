@@ -23,7 +23,13 @@ std::vector<std::string> chdman_dll_get_command_line(int argc, char *argv[])
 	return arguments;
 }
 
-extern "C" __declspec(dllexport) int chdman_execute(
+#if defined(_WIN32)
+#define EMUCOMPRESS_CHDMAN_EXPORT extern "C" __declspec(dllexport)
+#else
+#define EMUCOMPRESS_CHDMAN_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+EMUCOMPRESS_CHDMAN_EXPORT int chdman_execute(
 	int argc,
 	const char *const *argv,
 	char *error_buffer,
