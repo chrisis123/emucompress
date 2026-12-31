@@ -158,6 +158,8 @@ private:
 	static void fast_free(ISzAllocPtr p, void *address);
 
 	static constexpr int MAX_LZMA_ALLOCS = 64;
+	// LZMA puts pthread objects in this memory, so keep it 16-byte aligned (AArch64 faults otherwise).
+	static constexpr int ALLOC_HEADER_WORDS = 4;
 	uint32_t *m_allocptr[MAX_LZMA_ALLOCS];
 };
 
@@ -1198,12 +1200,12 @@ void *chd_lzma_allocator::fast_alloc(ISzAllocPtr p, size_t size)
 		{
 			// set the low bit of the size so we don't match next time
 			*ptr |= 1;
-			return ptr + 1;
+			return ptr + ALLOC_HEADER_WORDS;
 		}
 	}
 
 	// alloc a new one and put it into the list
-	auto *ptr = reinterpret_cast<uint32_t *>(new uint8_t[size + sizeof(uint32_t)]);
+	auto *ptr = reinterpret_cast<uint32_t *>(new uint8_t[size + ALLOC_HEADER_WORDS * sizeof(uint32_t)]);
 	for (int scan = 0; scan < MAX_LZMA_ALLOCS; scan++)
 		if (codec->m_allocptr[scan] == nullptr)
 		{
@@ -1213,7 +1215,7 @@ void *chd_lzma_allocator::fast_alloc(ISzAllocPtr p, size_t size)
 
 	// set the low bit of the size so we don't match next time
 	*ptr = size | 1;
-	return ptr + 1;
+	return ptr + ALLOC_HEADER_WORDS;
 }
 
 
@@ -1230,7 +1232,7 @@ void chd_lzma_allocator::fast_free(ISzAllocPtr p, void *address)
 	auto *const codec = static_cast<chd_lzma_allocator *>(const_cast<ISzAlloc *>(p));
 
 	// find the hunk
-	uint32_t *ptr = reinterpret_cast<uint32_t *>(address) - 1;
+	uint32_t *ptr = reinterpret_cast<uint32_t *>(address) - ALLOC_HEADER_WORDS;
 	for (int scan = 0; scan < MAX_LZMA_ALLOCS; scan++)
 		if (ptr == codec->m_allocptr[scan])
 		{

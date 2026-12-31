@@ -87,6 +87,8 @@ if(WIN32)
     _CRT_NONSTDC_NO_DEPRECATE _CRT_SECURE_NO_DEPRECATE
     _CRT_STDIO_LEGACY_WIDE_SPECIFIERS)
 else()
+  # FLAC's compat.h otherwise redefines fseeko/ftello, clashing with stdio.h.
+  list(APPEND CHDMAN_DEFINITIONS HAVE_FSEEKO=1)
   list(APPEND OSD_SRC
 	${MAME}/src/osd/modules/file/posixdir.cpp
 	${MAME}/src/osd/modules/file/posixfile.cpp
