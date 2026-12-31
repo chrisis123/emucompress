@@ -16,13 +16,31 @@ The emucompress GUI itself is licensed under **GPL-2.0-or-later**; see
 | `chdman.dll` | chdman, from MAME | BSD-3-Clause (per file, see below) | Copyright MAMEdev and contributors, mainly Aaron Giles; https://github.com/mamedev/mame | `LICENSES/third-party/mame-chdman/` |
 | `xdvdfs_ffi.dll` | xdvdfs and its Rust dependencies | MIT, plus the crate licenses (MIT, Apache-2.0, BSD-3-Clause, Zlib, Unicode-3.0, Unlicense) | Copyright 2023 antangelo; https://github.com/antangelo/xdvdfs | `LICENSES/third-party/xdvdfs/` |
 | `DolphinRVZ.dll` | Dolphin disc I/O, built from the Dolphin source tree | GPL-2.0-or-later, with bundled libraries under their own licenses (see below) | Copyright Dolphin Emulator Project; https://github.com/dolphin-emu/dolphin | `LICENSES/third-party/dolphin/` |
-| `msvcp140.dll`, `msvcp140_atomic_wait.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` | Microsoft Visual C++ runtime | Microsoft redistributable terms | Copyright Microsoft Corporation | Not covered by the licenses in this folder; redistributed under the Visual Studio / Visual C++ Redistributable license terms |
+| Qt 6 libraries (`Qt6Core.dll`, `Qt6Gui.dll`, `Qt6Widgets.dll`, platform plugins), only in builds of the Qt GUI | Qt framework, dynamically linked | LGPL-3.0-only (Qt Open Source) | Copyright (C) The Qt Company Ltd. and other contributors; https://www.qt.io | `LICENSES/LGPL-3.0.txt`, `LICENSES/GPL-3.0.txt` |
+| Microsoft Visual C++ runtime DLLs (`concrt140.dll`, `msvcp140*.dll`, `vccorlib140.dll`, `vcruntime140*.dll`; which ones depends on the package) | Microsoft Visual C++ runtime | Microsoft redistributable terms | Copyright Microsoft Corporation | Not covered by the licenses in this folder; redistributed under the Visual Studio / Visual C++ Redistributable license terms |
 
-### ZArchive and Zstandard (compiled into emucompress_gui.exe)
+### Qt GUI, command-line tool, Linux and macOS packages
+
+`emucompress-qt` and `emucompress-cli` (Windows Qt package, Linux AppImages
+and macOS package) have chdman and xdvdfs linked in statically instead of as
+`chdman.dll` and `xdvdfs_ffi.dll`. DolphinRVZ stays a separate library
+(`DolphinRVZ.dll`, `libDolphinRVZ.so` or `libDolphinRVZ.dylib`). The notices
+below for chdman, xdvdfs and DolphinRVZ apply to these builds as well.
+
+The Linux AppImages also contain some system libraries from Ubuntu 22.04 (for
+the Qt GUI, for example ICU and X11/xcb helper libraries) under their own
+licenses. Their copyright files are in `usr/share/doc` inside the AppImage
+(extract it with `--appimage-extract`), and their source code is available from
+the Ubuntu archive (https://packages.ubuntu.com). The Qt GUI AppImage also
+contains the ICU libraries (`libicu*.so.73`, https://icu.unicode.org) that come
+with the Qt installation; they are under the license in
+`LICENSES/third-party/icu/ICU-LICENSE.txt`.
+
+### ZArchive and Zstandard (compiled into emucompress_gui.exe and the Qt GUI)
 
 The Xbox 360 ZAR support (ISO to ZAR, ZAR to XISO) uses these libraries,
-which are compiled directly into `emucompress_gui.exe`. Their sources are in
-the repository and are unmodified:
+which are compiled directly into `emucompress_gui.exe` and `emucompress-qt`.
+Their sources are in the repository and are unmodified:
 
 | Library | License | Text |
 | --- | --- | --- |
@@ -128,17 +146,38 @@ work (GPL-2.0-or-later) is used. The statically linked LGPL-2.1 libraries
 (libusb, the Bochs disassembler) can be replaced by modified versions by
 rebuilding `DolphinRVZ.dll` from the provided source.
 
+### Qt (LGPL-3.0)
+
+The Qt GUI (`emucompress-qt`, built by the root `CMakeLists.txt`) uses the Qt
+6 framework (Qt 6.8.3 for the Windows and Linux packages, Qt 6.9.3 for the
+macOS package) under the **GNU Lesser
+General Public License version 3** (`LICENSES/LGPL-3.0.txt`, which adds
+permissions to the GNU GPL version 3 in `LICENSES/GPL-3.0.txt`). Qt is
+dynamically linked: the Qt libraries are separate files next to the executable
+(on macOS in the app bundle's `Contents/Frameworks` folder, in the Linux
+AppImage in `usr/lib`, or in the system Qt installation) and can be replaced by
+a modified version of the Qt libraries. The Qt source code is available from
+https://download.qt.io and https://code.qt.io. Builds that ship Qt must keep
+the Qt libraries as separate, replaceable files and must include both license
+texts.
+
+Because the emucompress code is GPL-2.0-or-later, the Qt GUI combined with
+LGPL-3.0 Qt can be distributed under GPL-3.0 terms. This combination has not
+been reviewed by a lawyer.
+
 ## Source code (GPL / LGPL section 3)
 
-`emucompress_gui.exe` and `DolphinRVZ.dll` are covered by the GPL. The
+`emucompress_gui.exe`, `emucompress-qt`, `emucompress-cli` and DolphinRVZ are
+covered by the GPL (and, for Qt, the LGPL-3.0 applies to Qt itself). The
 corresponding source code, including the emucompress changes to Dolphin and the
 build files needed to rebuild the binaries, is available at
 
 > https://github.com/chrisis123/emucompress
 
 The Dolphin and MAME source trees used for the build are in `source/dolphin`
-and `source/mame` (the latter reduced to the files needed to build
-`chdman.dll` and to supply zstd); unmodified upstream versions are at
+(a submodule; the emucompress additions are in `source/dolphin-patches`) and
+`source/mame` (reduced to the files needed to build chdman and to supply
+zstd); unmodified upstream versions are at
 https://github.com/dolphin-emu/dolphin and https://github.com/mamedev/mame.
 
 If you received a binary release without the source code, you may request it
