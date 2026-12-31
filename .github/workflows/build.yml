@@ -145,11 +145,16 @@ jobs:
         run: |
           mkdir unpacked
           tar -xzf dist/*.tar.gz -C unpacked
+          bash .github/scripts/test_macos_dialogs.sh --build "$PWD/dialog_probe.dylib"
           mv out out-hidden
           mv "$QT_ROOT_DIR" "$QT_ROOT_DIR-hidden"
           package=$(echo unpacked/emucompress-*)
+          codesign --verify --deep --strict "$package/emucompress-qt.app"
+          plutil -p "$package/emucompress-qt.app/Contents/Info.plist"
+          sips -g pixelWidth "$package/emucompress-qt.app/Contents/Resources/emucompress_icon.icns"
           SMOKE_GUI_PLATFORM=cocoa python3 .github/scripts/smoke_test.py "$package/bin/emucompress-cli" \
             "$package/emucompress-qt.app/Contents/MacOS/emucompress-qt"
+          bash .github/scripts/test_macos_dialogs.sh "$PWD/dialog_probe.dylib" "$package/emucompress-qt.app"
           mv "$QT_ROOT_DIR-hidden" "$QT_ROOT_DIR"
 
       - uses: actions/upload-artifact@v7

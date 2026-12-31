@@ -350,6 +350,22 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
 	  PREFIX /
 	  BASE build
 	  FILES build/emucompress_icon.png)
+	if(APPLE)
+	  # Without a bundle identifier macOS does not show the native file dialogs.
+	  set_target_properties(emucompress-qt PROPERTIES
+		MACOSX_BUNDLE_GUI_IDENTIFIER io.github.chrisis123.emucompress
+		MACOSX_BUNDLE_BUNDLE_NAME emucompress
+		MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+		MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+		MACOSX_BUNDLE_ICON_FILE emucompress_icon.icns)
+	  set(EMUCOMPRESS_ICNS "${CMAKE_CURRENT_BINARY_DIR}/emucompress_icon.icns")
+	  add_custom_command(OUTPUT ${EMUCOMPRESS_ICNS}
+		COMMAND sips -s format icns "${CMAKE_CURRENT_SOURCE_DIR}/build/emucompress_icon.png" --out ${EMUCOMPRESS_ICNS}
+		DEPENDS build/emucompress_icon.png
+		VERBATIM)
+	  set_source_files_properties(${EMUCOMPRESS_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+	  target_sources(emucompress-qt PRIVATE ${EMUCOMPRESS_ICNS})
+	endif()
 	if(WIN32)
 	  target_sources(emucompress-qt PRIVATE build/emucompress_gui.rc)
 	elseif(NOT APPLE)
