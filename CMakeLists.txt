@@ -7,7 +7,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-project(emucompress VERSION 0.80 LANGUAGES C CXX)
+project(emucompress VERSION 0.81 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,7 +53,7 @@ set(FLAC_SRC
   window.c)
 list(TRANSFORM FLAC_SRC PREPEND "${MAME}/3rdparty/flac/src/libFLAC/")
 
-set(EXPAT_SRC xmlparse.c xmlrole.c xmltok.c)
+set(EXPAT_SRC xcs.c xmlparse.c xmlrole.c xmltok.c)
 list(TRANSFORM EXPAT_SRC PREPEND "${MAME}/3rdparty/expat/lib/")
 
 set(OSD_SRC
@@ -65,7 +65,7 @@ set(OSD_SRC
 set(CHDMAN_DEFINITIONS
   LSB_FIRST CRLF=3 FLAC__NO_DLL PUGIXML_HEADER_ONLY XML_STATIC
   _FILE_OFFSET_BITS=64 HAVE_LROUND=1 FLAC__HAS_OGG=0
-  "PACKAGE_VERSION=\"1.4.3\"" "SIZE_T_MAX=((size_t)-1)"
+  "PACKAGE_VERSION=\"1.5.0\"" "SIZE_T_MAX=((size_t)-1)"
   XML_GE=1 XML_CONTEXT_BYTES=1024 ZSTD_DISABLE_ASM ZLIB_CONST UTF8PROC_STATIC)
 
 if(WIN32)
@@ -155,6 +155,19 @@ if(WIN32)
   target_link_libraries(chdman_core PUBLIC shlwapi ws2_32)
 endif()
 
+# chdman.dll for the Win32 GUI where MAME's Visual Studio projects cannot be
+# used: they have no ARM64 configuration.
+option(EMUCOMPRESS_BUILD_CHDMAN_DLL "Build chdman.dll for the Win32 GUI (Windows only)" OFF)
+if(WIN32 AND EMUCOMPRESS_BUILD_CHDMAN_DLL)
+  add_library(chdman_dll SHARED build/cli/chdman_platform.cpp)
+  set_target_properties(chdman_dll PROPERTIES OUTPUT_NAME chdman)
+  target_compile_definitions(chdman_dll PRIVATE
+    "EMUCOMPRESS_VERSION_STRING=\"${PROJECT_VERSION}\"")
+  target_link_libraries(chdman_dll PRIVATE chdman_core)
+  # Pull in chdman_dll.cpp from the static library; it exports the function.
+  target_link_options(chdman_dll PRIVATE /INCLUDE:chdman_execute)
+endif()
+
 # ---------------------------------------------------------------------------
 # xdvdfs: Rust FFI built with cargo (source\xdvdfs\xdvdfs-ffi).
 # ---------------------------------------------------------------------------
@@ -193,94 +206,14 @@ target_link_libraries(xdvdfs_ffi INTERFACE "${XDVDFS_STATIC_LIB}" ${XDVDFS_NATIV
 
 # ---------------------------------------------------------------------------
 # DolphinRVZ: Dolphin's DiscIO (RVZ, WIA, GCZ). Off by default because the
-# Dolphin build is large. Enable with -DEMUCOMPRESS_BUILD_DOLPHIN=ON.
-# The options match source\dolphin\README (DolphinRVZ.dll build).
+# Dolphin build is large. Enable with -DEMUCOMPRESS_BUILD_DOLPHIN=ON; see
+# cmake/DolphinRVZ.cmake.
 # ---------------------------------------------------------------------------
 
 option(EMUCOMPRESS_BUILD_DOLPHIN "Build DolphinRVZ from source\\dolphin (RVZ, WIA, GCZ)" OFF)
 
 if(EMUCOMPRESS_BUILD_DOLPHIN)
-  include(ExternalProject)
-
-  # Dolphin is built as its own top-level project: its Core target expects
-  # CMAKE_SOURCE_DIR to be the Dolphin checkout (Data\Sys\ApprovedInis.json).
-  set(DOLPHIN_SRC "${CMAKE_CURRENT_SOURCE_DIR}/source/dolphin")
-  set(DOLPHIN_BIN "${CMAKE_BINARY_DIR}/dolphin")
-  # A bare --parallel means unlimited jobs with make, and Dolphin's large C++
-  # units need up to 2 GB each, so size the job count to cores and RAM.
-  cmake_host_system_information(RESULT DOLPHIN_CORES QUERY NUMBER_OF_LOGICAL_CORES)
-  cmake_host_system_information(RESULT DOLPHIN_RAM_MB QUERY TOTAL_PHYSICAL_MEMORY)
-  math(EXPR DOLPHIN_DEFAULT_JOBS "${DOLPHIN_RAM_MB} / 2048")
-  if(DOLPHIN_DEFAULT_JOBS GREATER DOLPHIN_CORES)
-    set(DOLPHIN_DEFAULT_JOBS ${DOLPHIN_CORES})
-  endif()
-  if(DOLPHIN_DEFAULT_JOBS LESS 1)
-    set(DOLPHIN_DEFAULT_JOBS 1)
-  endif()
-  # Dolphin adds /MP for MSVC, so only a few projects should build at once.
-  if(MSVC AND DOLPHIN_DEFAULT_JOBS GREATER 2)
-    set(DOLPHIN_DEFAULT_JOBS 2)
-  endif()
-  set(EMUCOMPRESS_DOLPHIN_JOBS ${DOLPHIN_DEFAULT_JOBS} CACHE STRING "Parallel jobs for the Dolphin build")
-  set(DOLPHIN_CONFIG_ARGS)
-  if(CMAKE_CONFIGURATION_TYPES)
-    set(DOLPHIN_CONFIG_ARGS --config $<CONFIG>)
-  endif()
-  if(WIN32)
-    set(DOLPHIN_RVZ_LIB "${DOLPHIN_BIN}/Binaries/DolphinRVZ.dll")
-    set(DOLPHIN_RVZ_IMPLIB "${DOLPHIN_BIN}/Source/Core/DiscIO/DolphinRVZ.lib")
-  elseif(APPLE)
-    set(DOLPHIN_RVZ_LIB "${DOLPHIN_BIN}/Binaries/libDolphinRVZ.dylib")
-  else()
-    set(DOLPHIN_RVZ_LIB "${DOLPHIN_BIN}/Binaries/libDolphinRVZ.so")
-  endif()
-
-  # Options match source\dolphin\README (DolphinRVZ.dll build). Linux-only
-  # frontends and audio/input backends are off to keep the library minimal.
-  ExternalProject_Add(dolphin_build
-    SOURCE_DIR "${DOLPHIN_SRC}"
-    BINARY_DIR "${DOLPHIN_BIN}"
-    CMAKE_ARGS
-      -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-      # Dolphin's static libraries are linked into a shared library.
-      -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-      -DENABLE_QT=OFF
-      -DENABLE_NOGUI=OFF
-      -DENABLE_CLI_TOOL=OFF
-      -DENABLE_AUTOUPDATE=OFF
-      -DUSE_SYSTEM_LIBS=OFF
-      -DENABLE_TESTS=OFF
-      -DENABLE_CUBEB=OFF
-      -DENABLE_ANALYTICS=OFF
-      -DENABLE_VULKAN=OFF
-      -DENABLE_SDL=OFF
-      -DENCODE_FRAMEDUMPS=OFF
-      -DENABLE_LLVM=OFF
-      -DUSE_MGBA=OFF
-      -DUSE_RETRO_ACHIEVEMENTS=OFF
-      -DUSE_DISCORD_PRESENCE=OFF
-      -DUSE_UPNP=OFF
-      -DENABLE_EGL=OFF
-      -DENABLE_ALSA=OFF
-      -DENABLE_PULSEAUDIO=OFF
-      -DENABLE_HWDB=OFF
-      -DENABLE_EVDEV=OFF
-    BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> ${DOLPHIN_CONFIG_ARGS} --target dolphin-rvz --parallel ${EMUCOMPRESS_DOLPHIN_JOBS}
-    INSTALL_COMMAND ""
-    # Let Dolphin's own dependency tracking pick up source changes.
-    BUILD_ALWAYS ON
-    BUILD_BYPRODUCTS "${DOLPHIN_RVZ_LIB}" ${DOLPHIN_RVZ_IMPLIB})
-
-  add_library(dolphin-rvz SHARED IMPORTED GLOBAL)
-  set_target_properties(dolphin-rvz PROPERTIES IMPORTED_LOCATION "${DOLPHIN_RVZ_LIB}")
-  if(WIN32)
-    set_target_properties(dolphin-rvz PROPERTIES IMPORTED_IMPLIB "${DOLPHIN_RVZ_IMPLIB}")
-    foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
-      string(TOUPPER "${config}" config_upper)
-      set_target_properties(dolphin-rvz PROPERTIES IMPORTED_IMPLIB_${config_upper}
-        "${DOLPHIN_BIN}/Source/Core/DiscIO/${config}/DolphinRVZ.lib")
-    endforeach()
-  endif()
+  include(cmake/DolphinRVZ.cmake)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -295,8 +228,6 @@ add_dependencies(emucompress-cli xdvdfs_ffi_build)
 
 if(EMUCOMPRESS_BUILD_DOLPHIN)
   target_compile_definitions(emucompress-cli PRIVATE EMUCOMPRESS_WITH_DOLPHIN=1)
-  target_include_directories(emucompress-cli PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/source/dolphin/Source/Core/DiscIO")
   target_link_libraries(emucompress-cli PRIVATE dolphin-rvz)
   add_dependencies(emucompress-cli dolphin_build)
   if(WIN32)
@@ -307,7 +238,7 @@ if(EMUCOMPRESS_BUILD_DOLPHIN)
   else()
     # Find libDolphinRVZ in the Dolphin build tree, or in ../lib once installed.
     set_target_properties(emucompress-cli PROPERTIES
-      BUILD_RPATH "${DOLPHIN_BIN}/Binaries"
+      BUILD_RPATH "${DOLPHIN_RVZ_DIR}"
       INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@loader_path/../lib,$ORIGIN/../lib>")
     install(FILES "${DOLPHIN_RVZ_LIB}" DESTINATION lib)
   endif()
@@ -375,8 +306,6 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
 
 	if(EMUCOMPRESS_BUILD_DOLPHIN)
 	  target_compile_definitions(emucompress-qt PRIVATE EMUCOMPRESS_WITH_DOLPHIN=1)
-	  target_include_directories(emucompress-qt PRIVATE
-		"${CMAKE_CURRENT_SOURCE_DIR}/source/dolphin/Source/Core/DiscIO")
 	  target_link_libraries(emucompress-qt PRIVATE dolphin-rvz)
 	  add_dependencies(emucompress-qt dolphin_build)
 	  if(WIN32)
@@ -385,7 +314,7 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
 		  VERBATIM)
 	  else()
 		set_target_properties(emucompress-qt PROPERTIES
-		  BUILD_RPATH "${DOLPHIN_BIN}/Binaries"
+		  BUILD_RPATH "${DOLPHIN_RVZ_DIR}"
 		  INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@executable_path/../Frameworks,$ORIGIN/../lib>")
 		if(APPLE)
 		  install(FILES "${DOLPHIN_RVZ_LIB}" DESTINATION emucompress-qt.app/Contents/Frameworks)

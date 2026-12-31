@@ -19,12 +19,27 @@ fetch() {
     echo "$3  $work/$1" | sha256sum -c -
     chmod +x "$work/$1"
 }
-fetch linuxdeploy-x86_64.AppImage \
-    https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage \
-    c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
-fetch linuxdeploy-plugin-qt-x86_64.AppImage \
-    https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage \
-    15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724
+arch=$(uname -m)
+case $arch in
+x86_64)
+    deploy_sha=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+    qt_plugin_sha=15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724
+    ;;
+aarch64)
+    deploy_sha=620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff
+    qt_plugin_sha=bf1c24aff6d749b5cf423afad6f15abd4440f81dec1aab95706b25f6667cdcf1
+    ;;
+*)
+    echo "Unsupported architecture: $arch" >&2
+    exit 1
+    ;;
+esac
+fetch "linuxdeploy-$arch.AppImage" \
+    "https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-$arch.AppImage" \
+    "$deploy_sha"
+fetch "linuxdeploy-plugin-qt-$arch.AppImage" \
+    "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-$arch.AppImage" \
+    "$qt_plugin_sha"
 
 # linuxdeploy is itself an AppImage; this also works where FUSE is missing.
 export APPIMAGE_EXTRACT_AND_RUN=1
@@ -39,7 +54,7 @@ cp "$root/build/emucompress_icon.png" "$work/emucompress.png"
 add_copyright_files() {
     local lib owner
     for lib in "$1"/usr/lib/*.so*; do
-        owner=$(dpkg-query -S "*/x86_64-linux-gnu/$(basename "$lib")" 2>/dev/null | head -n 1 | cut -d: -f1) || true
+        owner=$(dpkg-query -S "*/$arch-linux-gnu/$(basename "$lib")" 2>/dev/null | head -n 1 | cut -d: -f1) || true
         if [ -n "$owner" ]; then
             install -D -m 644 "/usr/share/doc/$owner/copyright" "$1/usr/share/doc/$owner/copyright"
         fi
@@ -53,7 +68,7 @@ package() {
     cmake --install "$build" --prefix "$dir/usr"
     # Each AppImage only needs its own program.
     find "$dir/usr/bin" -maxdepth 1 -name 'emucompress-*' -type f ! -name "$program" -delete
-    local deploy=(./linuxdeploy-x86_64.AppImage
+    local deploy=("./linuxdeploy-$arch.AppImage"
         --appdir "$dir"
         --executable "$dir/usr/bin/$program"
         --desktop-file "$root/packaging/linux/$desktop"
@@ -68,5 +83,5 @@ package() {
     find "$dir/usr/share/doc" -name copyright -printf '  %h\n' 2>/dev/null | sort || true
 }
 
-package gui emucompress-qt emucompress.desktop "emucompress-$version-linux-x86_64.AppImage" --plugin qt
-package cli emucompress-cli emucompress-cli.desktop "emucompress-cli-$version-linux-x86_64.AppImage"
+package gui emucompress-qt emucompress.desktop "emucompress-$version-linux-$arch.AppImage" --plugin qt
+package cli emucompress-cli emucompress-cli.desktop "emucompress-cli-$version-linux-$arch.AppImage"

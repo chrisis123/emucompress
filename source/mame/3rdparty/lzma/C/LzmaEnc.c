@@ -29,7 +29,7 @@ SRes LzmaEnc_MemPrepare(CLzmaEncHandle p, const Byte *src, SizeT srcLen,
 SRes LzmaEnc_CodeOneMemBlock(CLzmaEncHandle p, BoolInt reInit,
     Byte *dest, size_t *destLen, UInt32 desiredPackSize, UInt32 *unpackSize);
 const Byte *LzmaEnc_GetCurBuf(CLzmaEncHandle p);
-void LzmaEnc_Finish(CLzmaEncHandle p);
+SRes LzmaEnc_Finish2(CLzmaEncHandle p);
 void LzmaEnc_SaveState(CLzmaEncHandle p);
 void LzmaEnc_RestoreState(CLzmaEncHandle p);
 
@@ -692,7 +692,10 @@ Z7_NO_INLINE static void Z7_FASTCALL RangeEnc_ShiftLow(CRangeEnc *p)
 {
   UInt32 low = (UInt32)p->low;
   unsigned high = (unsigned)(p->low >> 32);
-  p->low = (UInt32)(low << 8);
+  {
+    const UInt32 low2 = low << 8;
+    p->low = low2;
+  }
   if (low < (UInt32)0xFF000000 || high != 0)
   {
     {
@@ -958,7 +961,8 @@ static void LenEnc_Encode(CLenEnc *p, CRangeEnc *rc, unsigned sym, unsigned posS
     unsigned m;
     unsigned bit;
     RC_BIT_0(rc, probs)
-    probs += (posState << (1 + kLenNumLowBits));
+    posState <<= (1 + kLenNumLowBits);
+    probs += posState;
     bit = (sym >> 2)    ; RC_BIT(rc, probs + 1, bit)  m = (1 << 1) + bit;
     bit = (sym >> 1) & 1; RC_BIT(rc, probs + m, bit)  m = (m << 1) + bit;
     bit =  sym       & 1; RC_BIT(rc, probs + m, bit)
@@ -1000,7 +1004,8 @@ Z7_NO_INLINE static void Z7_FASTCALL LenPriceEnc_UpdateTables(
     for (posState = 0; posState < numPosStates; posState++)
     {
       UInt32 *prices = p->prices[posState];
-      const CLzmaProb *probs = enc->low + (posState << (1 + kLenNumLowBits));
+      const unsigned posState2 = posState << (1 + kLenNumLowBits);
+      const CLzmaProb *probs = enc->low + posState2;
       SetPrices_3(probs, a, prices, ProbPrices);
       SetPrices_3(probs + kLenNumLowSymbols, c, prices + kLenNumLowSymbols, ProbPrices);
     }
@@ -2184,9 +2189,6 @@ static SRes CheckErrors(CLzmaEnc *p)
   }
   #endif
 
-  if (MFB.result != SZ_OK)
-    p->result = SZ_ERROR_READ;
-  
   if (p->result != SZ_OK)
     p->finished = True;
   return p->result;
@@ -2220,7 +2222,7 @@ Z7_NO_INLINE static void FillAlignPrices(CLzmaEnc *p)
     UInt32 prob;
     bit = sym & 1; sym >>= 1; price += GET_PRICEa(probs[m], bit); m = (m << 1) + bit;
     bit = sym & 1; sym >>= 1; price += GET_PRICEa(probs[m], bit); m = (m << 1) + bit;
-    bit = sym & 1; sym >>= 1; price += GET_PRICEa(probs[m], bit); m = (m << 1) + bit;
+    bit = sym & 1;            price += GET_PRICEa(probs[m], bit); m = (m << 1) + bit;
     prob = probs[m];
     p->alignPrices[i    ] = price + GET_PRICEa_0(prob);
     p->alignPrices[i + 8] = price + GET_PRICEa_1(prob);
@@ -2902,15 +2904,34 @@ SRes LzmaEnc_MemPrepare(CLzmaEncHandle p,
   return LzmaEnc_AllocAndInit(p, keepWindowSize, alloc, allocBig);
 }
 
-void LzmaEnc_Finish(CLzmaEncHandle p)
+SRes LzmaEnc_Finish2(CLzmaEncHandle p)
 {
-  #ifndef Z7_ST
   // GET_CLzmaEnc_p
+  SRes res;
+#ifndef Z7_ST
   if (p->mtMode)
     MatchFinderMt_ReleaseStream(&p->matchFinderMt);
-  #else
-  UNUSED_VAR(p)
-  #endif
+#endif
+  res = p->result;
+  if (res == SZ_OK)
+  {
+    /* if (mtMode === true) : MFB vars have been set by another thread.
+       So we read MFB vars after synchronization barrier call: MatchFinderMt_ReleaseStream() */
+    res = MFB.result;
+    if (res != SZ_OK)
+    {
+      res = SZ_ERROR_READ;
+      p->result = res;
+    }
+#if 0 // 1 : for optional  check
+    else if (!Inline_MatchFinder_IsFinishedOK(&MFB))
+    {
+      res = SZ_ERROR_FAIL;
+      p->result = res;
+    }
+#endif
+  }
+  return res;
 }
 
 
@@ -3018,14 +3039,11 @@ static SRes LzmaEnc_Encode2(CLzmaEnc *p, ICompressProgressPtr progress)
     }
   }
   
-  LzmaEnc_Finish((CLzmaEncHandle)(void *)p);
-
-  /*
-  if (res == SZ_OK && !Inline_MatchFinder_IsFinishedOK(&MFB))
-    res = SZ_ERROR_FAIL;
+  {
+    const SRes res2 = LzmaEnc_Finish2((CLzmaEncHandle)(void *)p);
+    if (res == SZ_OK)
+      res = res2;
   }
-  */
-
   return res;
 }
 

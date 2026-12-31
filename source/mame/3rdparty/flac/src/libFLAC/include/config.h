@@ -22,4 +22,4 @@
 #define FLAC__HAS_A64NEONINTRIN 0
 #endif
 
-#define PACKAGE_VERSION "1.4.3"
+#define PACKAGE_VERSION "1.5.0"

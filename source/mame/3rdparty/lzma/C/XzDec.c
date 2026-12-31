@@ -1187,7 +1187,9 @@ SRes XzUnpacker_Code(CXzUnpacker *p, Byte *dest, SizeT *destLen,
             p->headerParsedOk = True;
             return SZ_OK;
           }
-          RINOK(XzDecMix_Init(&p->decoder, &p->block, p->outBuf, p->outBufSize))
+          RINOK(XzDecMix_Init(&p->decoder, &p->block,
+              p->outBuf ? p->outBuf + p->outDataWritten : NULL,
+              p->outBuf ? p->outBufSize - p->outDataWritten : 0))
         }
         break;
       }
@@ -1754,7 +1756,9 @@ static void XzDecMt_Callback_Parse(void *obj, unsigned coderIndex, CMtDecCallbac
           && XzBlock_HasPackSize(block))
       {
         {
-          if (block->unpackSize * 2 * me->mtc.numStartedThreads > me->props.memUseMax)
+          // (me->mtc.numStartedThreads != 0)
+          if (me->mtc.numStartedThreads) // optional
+          if (block->unpackSize > me->props.memUseMax / 2 / me->mtc.numStartedThreads)
           {
             cc->state = MTDEC_PARSE_OVERFLOW;
             return; // SZ_OK;

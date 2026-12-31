@@ -15,6 +15,9 @@
     <ClCompile Include="..\..\..\..\..\..\3rdparty\expat\lib\xmlparse.c">
       <Filter>3rdparty\expat\lib</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\..\..\3rdparty\expat\lib\xcs.c">
+      <Filter>3rdparty\expat\lib</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\..\..\3rdparty\expat\lib\xmlrole.c">
       <Filter>3rdparty\expat\lib</Filter>
     </ClCompile>

@@ -2,7 +2,7 @@
 
 ![emucompress GUI screenshot](build/emucompress.jpg)
 
-`emucompress_gui.exe` is a Windows x64 utility for converting and extracting disc-image files. It brings three toolsets together in one drag-and-drop or file-picker interface:
+`emucompress_gui.exe` is a Windows (x64 and ARM64) utility for converting and extracting disc-image files. It brings three toolsets together in one drag-and-drop or file-picker interface:
 
 - Xbox XDVDFS/XISO packing and extraction, implemented by the Rust XDVDFS library, plus Xbox 360 ISO to ZAR (ZArchive) conversion for Xenia.
 - CD/DVD CHD creation and extraction, provided by the MAME CHDMAN library.
@@ -12,7 +12,7 @@ The GUI starts each conversion in the background so the window remains responsiv
 
 A Qt version of the same application, `emucompress-qt`, runs on Windows, Linux and macOS; see [Qt GUI](#qt-gui-windows-linux-macos). The usage notes below apply to both.
 
-> **Note:** The Linux and macOS builds have not been tested extensively yet. They pass the automated round-trip and start-up tests in CI but have had little real-world use. Keep your original files until you have verified the converted ones, and please report problems in the issue tracker.
+> **Note:** The Linux, macOS and Windows ARM64 builds have not been tested extensively yet. They pass the automated round-trip and start-up tests in CI but have had little real-world use. Keep your original files until you have verified the converted ones, and please report problems in the issue tracker.
 
 ## Downloads
 
@@ -22,12 +22,17 @@ Releases are published at https://github.com/chrisis123/emucompress/releases.
 | --- | --- |
 | `emucompress-<version>-win-x64.zip` | Windows x64: the native GUI `emucompress_gui.exe` |
 | `emucompress-<version>-win-x64-qt.zip` | Windows x64: the Qt GUI `emucompress-qt.exe` and the command-line tool `emucompress-cli.exe` |
+| `emucompress-<version>-win-arm64.zip` | Windows 11 on ARM64: the native GUI `emucompress_gui.exe` |
+| `emucompress-<version>-win-arm64-qt.zip` | Windows 11 on ARM64: the Qt GUI and the command-line tool |
 | `emucompress-<version>-linux-x86_64.AppImage` | Linux x86_64 (glibc 2.35 or newer): the Qt GUI |
 | `emucompress-cli-<version>-linux-x86_64.AppImage` | Linux x86_64 (glibc 2.35 or newer): the command-line tool |
+| `emucompress-<version>-linux-aarch64.AppImage` | Linux ARM64 (glibc 2.38 or newer): the Qt GUI |
+| `emucompress-cli-<version>-linux-aarch64.AppImage` | Linux ARM64 (glibc 2.38 or newer): the command-line tool |
 | `emucompress-<version>-macos-arm64.tar.gz` | macOS 13.3 or newer on Apple silicon: `emucompress-qt.app` and `bin/emucompress-cli` |
+| `emucompress-<version>-macos-x86_64.tar.gz` | macOS 13.3 or newer on Intel Macs: `emucompress-qt.app` and `bin/emucompress-cli` |
 | `SHA256SUMS.txt` | SHA-256 checksums of the files above |
 
-Extract the Windows zip files into a folder of their own and keep all files together. On Linux, make an AppImage executable (`chmod +x emucompress-*.AppImage`) and run it; if it does not start because FUSE is unavailable, add `--appimage-extract-and-run`. The macOS package is only ad-hoc signed and not notarized, so macOS blocks the first start until you allow it in System Settings, Privacy & Security.
+Extract the Windows zip files into a folder of their own and keep all files together. On Linux, make an AppImage executable (`chmod +x emucompress-*.AppImage`) and run it; if it does not start because FUSE is unavailable, add `--appimage-extract-and-run`. The macOS packages are only ad-hoc signed and not notarized, so macOS blocks the first start until you allow it in System Settings, Privacy & Security.
 
 ## Using the application
 
@@ -52,7 +57,7 @@ The window uses a custom-drawn, DPI-aware layout (per-monitor scaling) and follo
    cargo build -p xdvdfs-ffi --release
    ```
 
-2. Fetch Dolphin and its submodules, add the DolphinRVZ library from `source\dolphin-patches`, configure Dolphin's x64 Visual Studio build, and build only the standalone `dolphin-rvz` shared-library target (do not build the default `ALL_BUILD` target):
+2. Fetch Dolphin and its submodules (Dolphin's CMake configure also downloads some libraries, so it needs Git and network access), add the DolphinRVZ library from `source\dolphin-patches`, configure Dolphin's x64 Visual Studio build, and build only the standalone `dolphin-rvz` shared-library target (do not build the default `ALL_BUILD` target):
 
    ```powershell
    git submodule update --init source\dolphin
@@ -87,6 +92,18 @@ The application loads `chdman.dll` from the same directory as the executable. Th
 build\bin\x64\Release\chdman.dll
 ```
 
+### Windows ARM64
+
+The MAME Visual Studio projects have no ARM64 configuration, so on a Windows ARM64 machine build `chdman.dll` with the root `CMakeLists.txt` instead, configure step 2 with `-A ARM64 -B source\dolphin\build-arm64`, and point the GUI project at both libraries:
+
+```powershell
+cmake -S . -B build-arm64 -A ARM64 -DEMUCOMPRESS_BUILD_CHDMAN_DLL=ON -DEMUCOMPRESS_BUILD_QT_GUI=OFF
+cmake --build build-arm64 --config Release --target chdman_dll
+msbuild build\emucompress_gui.vcxproj /p:Configuration=Release /p:Platform=ARM64 /p:ChdmanDll=$PWD\build-arm64\Release\chdman.dll /p:DolphinRvzDll=$PWD\source\dolphin\build-arm64\Binaries\DolphinRVZ.dll
+```
+
+The ARM64 executable and its DLLs are written to `build\bin\ARM64\Release\`.
+
 ## Cross-platform CLI build (Linux, macOS)
 
 The root `CMakeLists.txt` builds chdman and xdvdfs without the Win32 GUI and without runtime DLL loading (both are linked statically). It produces the command-line tool `emucompress-cli` for Windows, Linux and macOS. Requirements: CMake 3.20+, a C++20 compiler and Rust/cargo; the zlib, zstd, FLAC, expat and utf8proc sources are in the repository.
@@ -115,9 +132,9 @@ Always give `-j` a number: a bare `-j` starts unlimited compiler processes with 
 On Windows, prepare `source\dolphin` as in step 2 of [Build](#build) (or run `.github/scripts/fetch-dolphin.sh` in Git Bash), build the `Release` configuration (it must match the Rust library's runtime), then add the Qt files with `windeployqt`:
 
 ```powershell
-cmake -S . -B build-qt -DEMUCOMPRESS_BUILD_DOLPHIN=ON -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64
+cmake -S . -B build-qt -DEMUCOMPRESS_BUILD_DOLPHIN=ON -DCMAKE_PREFIX_PATH=C:/Qt/6.9.3/msvc2022_64
 cmake --build build-qt --config Release --target emucompress-qt --parallel 8
-C:\Qt\6.8.3\msvc2022_64\bin\windeployqt.exe --release build-qt\Release\emucompress-qt.exe
+C:\Qt\6.9.3\msvc2022_64\bin\windeployqt.exe --release build-qt\Release\emucompress-qt.exe
 ```
 
 Qt is LGPL-3.0 and linked dynamically; keep `LICENSES/LGPL-3.0.txt`, `LICENSES/GPL-3.0.txt` and the separate Qt files with any binaries you share (see `THIRD_PARTY_NOTICES.md`).
@@ -126,9 +143,11 @@ Qt is LGPL-3.0 and linked dynamically; keep `LICENSES/LGPL-3.0.txt`, `LICENSES/G
 
 `.github/workflows/build.yml` runs on pushes to `main`, pull requests and `v*` tags:
 
-- **Windows x64** (Visual Studio 2026): builds the native GUI, the Qt GUI and the CLI.
-- **Linux x86_64**: builds in an Ubuntu 22.04 container and creates the AppImages with `packaging/linux/build-appimages.sh`.
-- **macOS Apple silicon** (macOS 26, Xcode 26): builds the Qt GUI and the CLI.
+- **Windows x64 and ARM64** (Visual Studio 2026): builds the native GUI, the Qt GUI and the CLI.
+- **Linux x86_64 and ARM64**: builds in Ubuntu 22.04 (x86_64) and 24.04 (ARM64) containers and creates the AppImages with `packaging/linux/build-appimages.sh`.
+- **macOS Apple silicon and Intel** (macOS 26, Xcode 26): builds the Qt GUI and the CLI.
+
+All packages use Qt 6.9.3. The built DolphinRVZ library is cached between runs, keyed on the Dolphin commit, the toolchain and the DolphinRVZ build files; `-DEMUCOMPRESS_DOLPHIN_PREBUILT=<dir>` makes a CMake build use an already built library instead of compiling Dolphin.
 
 Each job runs `.github/scripts/smoke_test.py` (CHD, XISO, RVZ, WIA and GCZ round trips and a GUI start-up check), also against the packaged programs. A `v*` tag publishes the packages listed under [Downloads](#downloads) as a GitHub release.
 

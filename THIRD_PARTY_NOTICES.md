@@ -27,9 +27,9 @@ and macOS package) have chdman and xdvdfs linked in statically instead of as
 (`DolphinRVZ.dll`, `libDolphinRVZ.so` or `libDolphinRVZ.dylib`). The notices
 below for chdman, xdvdfs and DolphinRVZ apply to these builds as well.
 
-The Linux AppImages also contain some system libraries from Ubuntu 22.04 (for
-the Qt GUI, for example ICU and X11/xcb helper libraries) under their own
-licenses. Their copyright files are in `usr/share/doc` inside the AppImage
+The Linux AppImages also contain some system libraries from Ubuntu 22.04
+(x86-64) or Ubuntu 24.04 (ARM64), for the Qt GUI for example ICU and X11/xcb
+helper libraries, under their own licenses. Their copyright files are in `usr/share/doc` inside the AppImage
 (extract it with `--appimage-extract`), and their source code is available from
 the Ubuntu archive (https://packages.ubuntu.com). The Qt GUI AppImage also
 contains the ICU libraries (`libicu*.so.73`, https://icu.unicode.org) that come
@@ -59,7 +59,9 @@ consulted as references; no code from them is included.
 are `BSD-3-Clause` (some utility files are `MIT` or Public Domain, as stated in
 each file's `license:` header). MAME as a whole is distributed under the GPL,
 but no GPL-only MAME file is part of `chdman.dll`. MAME is a registered
-trademark of Gregory Ember.
+trademark of Gregory Ember. The Windows ARM64 `chdman.dll` is built from the
+same sources with the root `CMakeLists.txt`, which adds
+`build/cli/chdman_platform.cpp` (GPL-2.0-or-later).
 
 Libraries statically linked into `chdman.dll`:
 
@@ -82,10 +84,9 @@ refers to are in `source/mame/docs/legal`.
 `xdvdfs-core`), which is `MIT` licensed. The name, version, license expression
 and license text of every Rust crate it was built from is listed in
 `LICENSES/third-party/xdvdfs/rust-crates-LICENSES.txt`. Crates that are only
-used at build time (procedural macros) are listed there too. `bitbybit` and
-`proc-bitfield-macros` do not ship a license file; they are build-time macro
-crates licensed `MIT` and `MIT OR Apache-2.0` respectively according to their
-`Cargo.toml`.
+used at build time (procedural macros) are listed there too.
+`proc-bitfield-macros` does not ship a license file; it is a build-time macro
+crate licensed `MIT OR Apache-2.0` according to its `Cargo.toml`.
 
 ### DolphinRVZ.dll (Dolphin)
 
@@ -149,8 +150,7 @@ rebuilding `DolphinRVZ.dll` from the provided source.
 ### Qt (LGPL-3.0)
 
 The Qt GUI (`emucompress-qt`, built by the root `CMakeLists.txt`) uses the Qt
-6 framework (Qt 6.8.3 for the Windows and Linux packages, Qt 6.9.3 for the
-macOS package) under the **GNU Lesser
+6 framework (Qt 6.9.3 in the release packages) under the **GNU Lesser
 General Public License version 3** (`LICENSES/LGPL-3.0.txt`, which adds
 permissions to the GNU GPL version 3 in `LICENSES/GPL-3.0.txt`). Qt is
 dynamically linked: the Qt libraries are separate files next to the executable
