@@ -130,6 +130,7 @@ UINT_PTR batch_operation_id = 0;
 bool batch_running = false;
 bool batch_stop_requested = false;
 bool cancel_current_operation = false;
+bool close_after_operation = false;
 std::wstring xdvdfs_output_directory;
 std::wstring chdman_output_directory;
 std::wstring dolphin_output_directory;
@@ -600,7 +601,9 @@ void UpdateProgress(bool unpack)
     SendMessageW(progress_control, PBM_SETPOS, percentage, 0);
     const std::wstring operation = conversion_kind.load() == 3
         ? conversion_operation + L" "
-        : (unpack ? L"Extracting XISO... " : L"Creating XISO... ");
+        : conversion_kind.load() == 4
+            ? L"Converting XISO to ISO... "
+            : (unpack ? L"Extracting XISO... " : L"Creating XISO... ");
     SetStatus(operation +
         std::to_wstring(percentage) + L"%  " + FormatEta(completed, total));
 }
@@ -628,7 +631,7 @@ void StartConversion(const std::wstring& input, bool to_standard_iso = false)
     const auto total = FileSize(input);
     const unsigned long long minimum_output_size = (std::max)(DualLayerDvdImageSize, total);
     total_bytes.store(to_standard_iso ? minimum_output_size : (total == 0 ? 1 : total));
-    conversion_unpack.store(false);
+    conversion_unpack.store(unpack && !to_standard_iso);
     conversion_kind.store(to_standard_iso ? 4 : (unpack ? 2 : 1));
     completed_bytes.store(0);
     dolphin_progress_bytes.store(0);
@@ -2932,6 +2935,11 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             SetCancelButtonEnabled(false);
             SetOperationsEnabled(false);
         }
+        if (close_after_operation && !batch_running)
+        {
+            close_after_operation = false;
+            PostMessageW(window, WM_CLOSE, 0, 0);
+        }
         return 0;
     }
 
@@ -2944,6 +2952,30 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         if (status_control != nullptr)
             LayoutUi(window);
         return 0;
+
+    case WM_CLOSE:
+        if (conversion_active.load() || batch_running)
+        {
+            // Closing while a worker runs would block the UI thread in WM_DESTROY until it finishes.
+            const bool interruptible = CurrentOperationInterruptible();
+            const wchar_t* prompt = interruptible
+                ? L"Cancel the running conversion and close?"
+                : L"A conversion is running and cannot be interrupted safely. Close the window after the current file finishes?";
+            if (MessageBoxW(window, prompt, L"Confirm close", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                return 0;
+
+            close_after_operation = true;
+            batch_stop_requested = true;
+            cancel_current_operation = true;
+            if (interruptible)
+                cancel_requested.store(true);
+            SetCancelButtonEnabled(false);
+            SetStatus(interruptible
+                ? L"Cancellation requested, closing..."
+                : L"Closing after the current file finishes...");
+            return 0;
+        }
+        break;
 
     case WM_DESTROY:
         if (conversion_thread.joinable())
