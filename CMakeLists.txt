@@ -7,7 +7,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-project(emucompress VERSION 0.82 LANGUAGES C CXX)
+project(emucompress VERSION 0.90 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
