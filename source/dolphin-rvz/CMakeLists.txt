@@ -120,6 +120,10 @@ if(ARCH_X86)
   list(APPEND COMMON_SRC ${DOLPHIN_CORE}/Common/x64CPUDetect.cpp)
 elseif(ARCH_ARM)
   list(APPEND COMMON_SRC ${DOLPHIN_CORE}/Common/ArmCPUDetect.cpp)
+  if(WIN32)
+    # ArmCPUDetect.cpp reads the CPU features from the registry on Windows.
+    list(APPEND COMMON_SRC ${DOLPHIN_CORE}/Common/WindowsRegistry.cpp)
+  endif()
 else()
   message(FATAL_ERROR "DolphinRVZ supports x86-64 and ARM64 only")
 endif()
@@ -127,7 +131,9 @@ if(WIN32)
   list(APPEND COMMON_SRC ${DOLPHIN_CORE}/Common/MemArenaWin.cpp
     ${DOLPHIN_CORE}/Common/DynamicLibrary.cpp)
 elseif(APPLE)
-  list(APPEND COMMON_SRC ${DOLPHIN_CORE}/Common/MemArenaDarwin.cpp)
+  # FileUtil.cpp uses DynamicLibrary on macOS.
+  list(APPEND COMMON_SRC ${DOLPHIN_CORE}/Common/MemArenaDarwin.cpp
+    ${DOLPHIN_CORE}/Common/DynamicLibrary.cpp)
 else()
   list(APPEND COMMON_SRC ${DOLPHIN_CORE}/Common/MemArenaUnix.cpp)
 endif()
@@ -211,7 +217,9 @@ if(APPLE)
   target_compile_definitions(dolphin-rvz PRIVATE FMT_EXCEPTIONS=0)
   find_library(COREFOUNDATION_LIBRARY CoreFoundation)
   find_library(IOKIT_LIBRARY IOKit)
-  target_link_libraries(dolphin-rvz PRIVATE ${COREFOUNDATION_LIBRARY} ${IOKIT_LIBRARY})
+  find_library(ICONV_LIBRARY iconv REQUIRED)
+  target_link_libraries(dolphin-rvz PRIVATE
+    ${COREFOUNDATION_LIBRARY} ${IOKIT_LIBRARY} ${ICONV_LIBRARY})
   target_link_options(dolphin-rvz PRIVATE "LINKER:-dead_strip")
 elseif(NOT WIN32)
   # Fail on missing sources, and keep the bundled zlib and zstd private so they
