@@ -124,11 +124,72 @@ jobs:
             "dist/emucompress-cli-$version-linux-${{ matrix.arch }}.AppImage" \
             "dist/emucompress-$version-linux-${{ matrix.arch }}.AppImage"
 
+      # The tar.gz does not include Qt, so it is built again against the
+      # distribution's Qt. Building in "out" again lets ccache reuse the rest.
+      - name: Package tar.gz (system Qt)
+        run: |
+          apt-get install -y --no-install-recommends qt6-base-dev qt6-base-dev-tools
+          PATH=${PATH//"$QT_ROOT_DIR/bin:"/}
+          unset QT_ROOT_DIR Qt6_DIR QT_PLUGIN_PATH QML2_IMPORT_PATH LD_LIBRARY_PATH
+          cmake -S . -B out -DCMAKE_BUILD_TYPE=Release -DEMUCOMPRESS_BUILD_DOLPHIN=ON \
+            -DEMUCOMPRESS_BUILD_QT_GUI=ON
+          grep '^Qt6_DIR:PATH=/usr/' out/CMakeCache.txt
+          cmake --build out --parallel 4
+          package=emucompress-$(bash .github/scripts/version.sh)-linux-${{ matrix.arch }}
+          cmake --install out --prefix "$package" --strip
+          cp -R LICENSE THIRD_PARTY_NOTICES.md LICENSES README.md README-TECHNICAL.md "$package/"
+          tar -czf "dist/$package.tar.gz" "$package"
+
       - uses: actions/upload-artifact@v7
         with:
           name: emucompress-linux-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
+
+  # Runs the tar.gz on clean distributions with only the documented Qt package.
+  linux-tarball:
+    name: tar.gz on ${{ matrix.image }} ${{ matrix.arch }}
+    needs: linux
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:22.04
+            arch: x86_64
+            runner: ubuntu-24.04
+            install: apt-get update && apt-get install -y --no-install-recommends python3 xvfb xauth libqt6widgets6
+          - image: debian:12
+            arch: x86_64
+            runner: ubuntu-24.04
+            install: apt-get update && apt-get install -y --no-install-recommends python3 xvfb xauth libqt6widgets6
+          - image: fedora:latest
+            arch: x86_64
+            runner: ubuntu-24.04
+            install: dnf install -y python3 xorg-x11-server-Xvfb xorg-x11-xauth qt6-qtbase-gui
+          - image: ubuntu:24.04
+            arch: aarch64
+            runner: ubuntu-24.04-arm
+            install: apt-get update && apt-get install -y --no-install-recommends python3 xvfb xauth libqt6widgets6
+    steps:
+      - name: Install packages
+        run: ${{ matrix.install }}
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: emucompress-linux-${{ matrix.arch }}
+          path: dist
+
+      - name: Test tar.gz
+        run: |
+          tar -xzf dist/emucompress-*-linux-${{ matrix.arch }}.tar.gz
+          package=$(echo emucompress-*-linux-${{ matrix.arch }})
+          SMOKE_GUI_PLATFORM=xcb xvfb-run -a python3 .github/scripts/smoke_test.py \
+            "$package/bin/emucompress-cli" "$package/bin/emucompress-qt"
 
   macos:
     name: macos-${{ matrix.arch }}
@@ -372,7 +433,7 @@ jobs:
   release:
     name: release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, macos, windows]
+    needs: [linux, linux-tarball, macos, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -31,15 +31,18 @@ Get the latest release from https://github.com/chrisis123/emucompress/releases.
 | Windows 11, ARM64 | `emucompress-<version>-win-arm64.zip` | Application and command-line tool |
 | Linux x86_64 (glibc 2.35 or newer) | `emucompress-<version>-linux-x86_64.AppImage` | Application |
 | | `emucompress-cli-<version>-linux-x86_64.AppImage` | Command-line tool |
+| | `emucompress-<version>-linux-x86_64.tar.gz` | Application and command-line tool, needs Qt 6.2 or newer |
 | Linux ARM64 (glibc 2.38 or newer) | `emucompress-<version>-linux-aarch64.AppImage` | Application |
 | | `emucompress-cli-<version>-linux-aarch64.AppImage` | Command-line tool |
+| | `emucompress-<version>-linux-aarch64.tar.gz` | Application and command-line tool, needs Qt 6.4 or newer |
 | macOS 13.3 or newer, Apple silicon | `emucompress-<version>-macos-arm64.tar.gz` | Application and command-line tool |
 | macOS 13.3 or newer, Intel | `emucompress-<version>-macos-x86_64.tar.gz` | Application and command-line tool |
 
 `SHA256SUMS.txt` holds the checksums of all files.
 
 - **Windows:** extract the zip into its own folder, keep the files together and start `emucompress-qt.exe`.
-- **Linux:** make the AppImage executable (`chmod +x emucompress-*.AppImage`) and run it. If FUSE is unavailable, add `--appimage-extract-and-run`.
+- **Linux AppImage:** includes Qt. Make it executable (`chmod +x emucompress-*.AppImage`) and run it. If FUSE is unavailable, add `--appimage-extract-and-run`.
+- **Linux tar.gz:** smaller, uses your distribution's Qt 6. Install it (`sudo apt install libqt6widgets6` on Debian and Ubuntu, `sudo dnf install qt6-qtbase-gui` on Fedora, `sudo pacman -S qt6-base` on Arch), extract the archive and run `bin/emucompress-qt`. The command-line tool `bin/emucompress-cli` does not need Qt.
 - **macOS:** extract the archive and start `emucompress-qt.app`. The app is not notarized, so on first start allow it under System Settings → Privacy & Security.
 
 The Linux, macOS and Windows ARM64 builds pass automated conversion tests but have had little real-world use. Keep your original files until you have verified the converted ones, and please report problems in the [issue tracker](https://github.com/chrisis123/emucompress/issues).

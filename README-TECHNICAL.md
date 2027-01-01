@@ -63,7 +63,7 @@ Times are UTC in ISO 8601 form:
 - CMake 3.20 or newer
 - A C++ compiler: Visual Studio 2026 on Windows, GCC 12+ or Clang 18+ on Linux, Xcode 26 on macOS
 - Rust (cargo)
-- Qt 6.5 or newer for the application (releases use 6.9.3)
+- Qt 6.2 or newer for the application (releases use 6.9.3, except the Linux `.tar.gz`, which is built against the distribution's Qt)
 - On Linux, the development packages Qt needs (`libgl1-mesa-dev`, `libegl1-mesa-dev`, `libxkbcommon-dev`)
 - Git and network access; the configure step downloads the liblzma and zlib-ng sources for DolphinRVZ
 
@@ -80,7 +80,7 @@ cmake -S . -B out -DCMAKE_BUILD_TYPE=Release -DEMUCOMPRESS_BUILD_DOLPHIN=ON -DCM
 cmake --build out -j 8
 ```
 
-This builds `out/emucompress-cli` and `out/emucompress-qt` (`emucompress-qt.app` on macOS). Give `-j` a number; a bare `-j` starts unlimited compiler processes. `packaging/linux/build-appimages.sh out dist <version>` creates the AppImages (`QT_ROOT_DIR` must point to the Qt installation).
+This builds `out/emucompress-cli` and `out/emucompress-qt` (`emucompress-qt.app` on macOS). On Linux, leave out `CMAKE_PREFIX_PATH` to use the distribution's Qt (package `qt6-base-dev` on Debian and Ubuntu); `cmake --install out --prefix <folder>` then gives the layout of the release `.tar.gz`. Give `-j` a number; a bare `-j` starts unlimited compiler processes. `packaging/linux/build-appimages.sh out dist <version>` creates the AppImages (`QT_ROOT_DIR` must point to the Qt installation).
 
 ### Windows
 
@@ -121,7 +121,7 @@ The result is in `build\bin\x64\Release\`. For a different CMake build folder, s
 
 ## Continuous integration
 
-`.github/workflows/build.yml` builds and tests Windows (x64, ARM64), Linux (x86_64 on Ubuntu 22.04, ARM64 on Ubuntu 24.04) and macOS (Apple silicon, Intel) on pushes, pull requests and `v*` tags. Each job runs `.github/scripts/smoke_test.py` (CD, DVD, XISO, RVZ, WIA and GCZ round trips and an application start-up check), also against the packaged programs. Compiled objects and Rust dependencies are cached between runs. A `v*` tag publishes the packages as a GitHub release.
+`.github/workflows/build.yml` builds and tests Windows (x64, ARM64), Linux (x86_64 on Ubuntu 22.04, ARM64 on Ubuntu 24.04) and macOS (Apple silicon, Intel) on pushes, pull requests and `v*` tags. Each job runs `.github/scripts/smoke_test.py` (CD, DVD, XISO, RVZ, WIA and GCZ round trips and an application start-up check), also against the packaged programs. The Linux `.tar.gz` files are also tested on clean Ubuntu, Debian and Fedora containers with only the distribution's Qt installed. Compiled objects and Rust dependencies are cached between runs. A `v*` tag publishes the packages as a GitHub release.
 
 ## Redistributing
 

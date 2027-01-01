@@ -132,7 +132,8 @@ permissions to the GNU GPL version 3 in `LICENSES/GPL-3.0.txt`). Qt is
 dynamically linked: the Qt libraries are separate files next to the executable
 (on macOS in the app bundle's `Contents/Frameworks` folder, in the Linux
 AppImage in `usr/lib`, or in the system Qt installation) and can be replaced by
-a modified version of the Qt libraries. The Qt source code is available from
+a modified version of the Qt libraries. The Linux `.tar.gz` packages do not
+include Qt; they use the Qt installed by the distribution. The Qt source code is available from
 https://download.qt.io and https://code.qt.io. Builds that ship Qt must keep
 the Qt libraries as separate, replaceable files and must include both license
 texts.

@@ -235,7 +235,8 @@ install(TARGETS emucompress-cli RUNTIME DESTINATION bin)
 # ---------------------------------------------------------------------------
 
 if(EMUCOMPRESS_BUILD_QT_GUI)
-  find_package(Qt6 6.5 QUIET COMPONENTS Widgets)
+  # 6.2 so that the Linux tar.gz can use the distribution's Qt.
+  find_package(Qt6 6.2 QUIET COMPONENTS Widgets)
   if(Qt6_FOUND)
 	set(ZARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/source/zarchive")
 	add_executable(emucompress-qt MACOSX_BUNDLE WIN32
@@ -329,6 +330,6 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
 	install(DIRECTORY LICENSES DESTINATION ${EMUCOMPRESS_GUI_DOC_DIR})
   else()
 	message(STATUS "Qt 6 Widgets not found; emucompress-qt will not be built. "
-				   "Set Qt6_DIR or CMAKE_PREFIX_PATH, or install Qt 6.5+ to build it.")
+				   "Set Qt6_DIR or CMAKE_PREFIX_PATH, or install Qt 6.2+ to build it.")
   endif()
 endif()
