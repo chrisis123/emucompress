@@ -42,8 +42,52 @@ def gamecube_image():
     return bytes(image)
 
 
+def cd_sectors(count):
+    # Raw 2352-byte MODE2 sectors: sync pattern, BCD header and random content.
+    return b"".join(
+        b"\x00" + b"\xff" * 10 + b"\x00"
+        + bytes([0, 2, int(f"{number % 75:02d}", 16), 2]) + os.urandom(2336)
+        for number in range(count))
+
+
+def test_cd(cli):
+    data = cd_sectors(100)
+    audio = os.urandom(200 * 2352)
+    write("data.bin", data)
+    write("audio.bin", audio)
+
+    # One session (the usual game disc) and two sessions (for example Blue Book CDs).
+    for name, sessions in (("single", False), ("multi", True)):
+        with open(f"{name}.cue", "w") as cue:
+            for track, file, mode in ((1, "data.bin", "MODE2/2352"), (2, "audio.bin", "AUDIO")):
+                if sessions:
+                    cue.write(f"REM SESSION {track:02d}\n")
+                cue.write(f'FILE "{file}" BINARY\n  TRACK {track:02d} {mode}\n'
+                          "    INDEX 01 00:00:00\n")
+        run(cli, "chdman", "createcd", "-i", f"{name}.cue", "-o", f"{name}.chd")
+        run(cli, "chdman", "verify", "-i", f"{name}.chd")
+        run(cli, "chdman", "extractcd", "-i", f"{name}.chd",
+            "-o", f"{name}-out.cue", "-ob", f"{name}-out.bin")
+        with open(f"{name}-out.bin", "rb") as stream:
+            if stream.read() != data + audio:
+                sys.exit(f"FAILED: {name}-out.bin differs from the source tracks")
+        with open(f"{name}-out.cue") as stream:
+            if ("REM SESSION 02" in stream.read()) != sessions:
+                sys.exit(f"FAILED: wrong sessions in {name}-out.cue")
+
+    # Dreamcast GD-ROM layout.
+    write("gd.gdi", b"3\n1 0 4 2352 data.bin 0\n2 450 0 2352 audio.bin 0\n"
+                    b"3 45000 4 2352 data.bin 0\n")
+    run(cli, "chdman", "createcd", "-i", "gd.gdi", "-o", "gd.chd")
+    run(cli, "chdman", "verify", "-i", "gd.chd")
+    run(cli, "chdman", "extractcd", "-i", "gd.chd", "-o", "gd-out.gdi")
+    for track in ("gd-out01.bin", "gd-out03.bin"):
+        require_identical("data.bin", track)
+
+
 def test_cli(cli):
     run(cli, "--version")
+    test_cd(cli)
 
     write("disc.iso", os.urandom(4 * 1024 * 1024))
     run(cli, "chdman", "createdvd", "-i", "disc.iso", "-o", "disc.chd")

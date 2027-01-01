@@ -1,5 +1,5 @@
 // emucompress - disc image conversion front end
-// Copyright (C) 2026 chrisis123 and emucompress contributors
+// Copyright (C) 2026-2027 chrisis123 and emucompress contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // This program is free software; you can redistribute it and/or modify it under
@@ -83,7 +83,7 @@ constexpr unsigned int DolphinNoteWiiGcz = 2;
 constexpr int ConversionKindIsoToZar = 6;
 constexpr int ConversionKindZarToXiso = 7;
 constexpr wchar_t ProgressClassName[] = L"EmucompressProgress";
-#define EMUCOMPRESS_VERSION L"0.81"
+#define EMUCOMPRESS_VERSION L"0.82"
 constexpr int ApplicationIconResourceId = 101;
 constexpr unsigned long long DualLayerDvdImageSize = 8547991552ULL;
 
@@ -2379,7 +2379,7 @@ const wchar_t* TooltipFor(UINT_PTR id)
     case LogToggleButtonId:
         return L"Append a record of each started and finished operation to emucompress-log.jsonl next to the program (one JSON object per line, plain UTF-8). Off by default and reset when the program restarts.";
     case ReadmeMenuItemId:
-        return L"Open the README with usage notes and build details.";
+        return L"Open the README with usage notes.";
     case AboutMenuItemId:
         return L"Show a short description of emucompress.";
     default:
@@ -2911,12 +2911,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             MessageBoxW(window,
                 L"emucompress " EMUCOMPRESS_VERSION L"\n"
                 L"A utility for converting and extracting disc images.\n\n"
+                L"This is the legacy Windows interface; emucompress-qt is the main version.\n\n"
                 L"It supports Xbox XDVDFS/XISO images, Xbox 360 ISO to ZAR (ZArchive) conversion, CHD creation and extraction, and "
                 L"GameCube/Wii ISO, RVZ, WIA and GCZ conversion. Drop a supported file onto the window "
                 L"and choose an operation. Output folders can be selected for each format.\n\n"
                 L"ZAR conversion is reversible, but the restored image is not byte-identical to the original ISO. "
                 L"WIA and GCZ are designed to restore the original ISO exactly, but this is not guaranteed for scrubbed or NKit images.\n\n"
-                L"Copyright (C) 2026 chrisis123 and contributors. Licensed under the GNU GPL, "
+                L"Copyright (C) 2026-2027 chrisis123 and contributors. Licensed under the GNU GPL, "
                 L"version 2 or later, with NO WARRANTY. Uses MAME chdman (BSD-3-Clause), xdvdfs (MIT), "
                 L"ZArchive (MIT-0), zstd (BSD-3-Clause) and Dolphin (GPL-2.0-or-later). Full license texts and third-party notices are in "
                 L"LICENSE, THIRD_PARTY_NOTICES.md and the LICENSES folder next to this program.",
@@ -3220,7 +3221,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command)
 
     const UINT system_dpi = GetDpiForSystem();
     main_window = CreateWindowExW(
-        0, WindowClassName, L"emucompress " EMUCOMPRESS_VERSION,
+        0, WindowClassName, L"emucompress " EMUCOMPRESS_VERSION L" (legacy)",
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT, CW_USEDEFAULT,
         MulDiv(940, static_cast<int>(system_dpi), 96), MulDiv(720, static_cast<int>(system_dpi), 96),

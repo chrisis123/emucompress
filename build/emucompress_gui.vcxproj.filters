@@ -40,7 +40,7 @@
 		<ClInclude Include="chdman_api.h">
 			<Filter>Header Files</Filter>
 		</ClInclude>
-		<ClInclude Include="..\source\dolphin\Source\Core\DiscIO\DolphinRVZ.h">
+		<ClInclude Include="..\source\dolphin-rvz\DolphinRVZ.h">
 			<Filter>Header Files</Filter>
 		</ClInclude>
   </ItemGroup>

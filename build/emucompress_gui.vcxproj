@@ -49,7 +49,9 @@
 	<OutDir>$(MSBuildThisFileDirectory)bin\$(Platform)\$(Configuration)\</OutDir>
 		<IntDir>$(MSBuildThisFileDirectory)obj\emucompress_gui\$(Platform)\$(Configuration)\</IntDir>
 		<TargetName>emucompress_gui</TargetName>
-		<DolphinRvzDll Condition="'$(DolphinRvzDll)' == ''">$(MSBuildThisFileDirectory)..\source\dolphin\build-x64\Binaries\DolphinRVZ.dll</DolphinRvzDll>
+		<!-- Built by CMake: cmake -B out, then cmake - -build out - -config Release. -->
+				<ChdmanDll Condition="'$(ChdmanDll)' == ''">$(MSBuildThisFileDirectory)..\out\Release\chdman.dll</ChdmanDll>
+				<DolphinRvzDll Condition="'$(DolphinRvzDll)' == ''">$(MSBuildThisFileDirectory)..\out\Release\DolphinRVZ.dll</DolphinRvzDll>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
 	<ClCompile>
@@ -119,19 +121,16 @@
 	<ClInclude Include="..\source\zarchive\include\zarchive\zarchivereader.h" />
 	<ClInclude Include="..\source\zarchive\include\zarchive\zarchivewriter.h" />
 	<ClInclude Include="..\source\zarchive\src\sha_256.h" />
-	<ClInclude Include="..\source\dolphin\Source\Core\DiscIO\DolphinRVZ.h" />
+	<ClInclude Include="..\source\dolphin-rvz\DolphinRVZ.h" />
   </ItemGroup>
   <Target Name="CopyRustRuntime" AfterTargets="Build">
-	<Copy SourceFiles="$(MSBuildThisFileDirectory)README.md" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+	<Copy SourceFiles="$(MSBuildThisFileDirectory)..\README.md;$(MSBuildThisFileDirectory)..\README-TECHNICAL.md" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
 	<Copy SourceFiles="$(MSBuildThisFileDirectory)..\source\xdvdfs\target\release\xdvdfs_ffi.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
-	<Copy SourceFiles="$(MSBuildThisFileDirectory)..\source\mame\build\windows-x64\Release\chdman.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="'$(Platform)' == 'x64' And Exists('$(MSBuildThisFileDirectory)..\source\mame\build\windows-x64\Release\chdman.dll')" />
-	<Copy SourceFiles="$(MSBuildThisFileDirectory)..\source\mame\build\vs2022\vs2022\bin\x64\Release\chdman.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="'$(Platform)' == 'x64' And Exists('$(MSBuildThisFileDirectory)..\source\mame\build\vs2022\vs2022\bin\x64\Release\chdman.dll')" />
-	<!-- chdman.dll built with CMake (EMUCOMPRESS_BUILD_CHDMAN_DLL), used on ARM64. -->
-	<Copy SourceFiles="$(ChdmanDll)" DestinationFolder="$(TargetDir)" Condition="'$(ChdmanDll)' != ''" />
-	<Error Condition="!Exists('$(DolphinRvzDll)')" Text="Build the Dolphin dolphin-rvz target first; DolphinRVZ.dll was not found." />
+	<Error Condition="!Exists('$(ChdmanDll)') Or !Exists('$(DolphinRvzDll)')" Text="Build chdman.dll and DolphinRVZ.dll with CMake first (see README-TECHNICAL.md)." />
+	<Copy SourceFiles="$(ChdmanDll)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
 	<Copy SourceFiles="$(DolphinRvzDll)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
 	<Copy SourceFiles="$(MSBuildThisFileDirectory)emucompress_icon.png" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
-	<Copy SourceFiles="@(DolphinRuntime)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="'@(DolphinRuntime)' != ''" />
+	<Copy SourceFiles="@(VcRuntime)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="'@(VcRuntime)' != ''" />
 	</Target>
 	<Target Name="CopyLicenses" AfterTargets="Build">
 	<ItemGroup>
@@ -142,10 +141,9 @@
 	<Copy SourceFiles="@(LicenseTexts)" DestinationFiles="@(LicenseTexts->'$(TargetDir)LICENSES\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
 	</Target>
 	<ItemGroup Condition="Exists('$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT')">
-		<DolphinRuntime Include="$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\msvcp140.dll" />
-		<DolphinRuntime Include="$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\msvcp140_atomic_wait.dll" />
-		<DolphinRuntime Include="$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\vcruntime140.dll" />
-		<DolphinRuntime Include="$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\vcruntime140_1.dll" Condition="Exists('$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\vcruntime140_1.dll')" />
+		<VcRuntime Include="$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\msvcp140.dll" />
+		<VcRuntime Include="$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\vcruntime140.dll" />
+		<VcRuntime Include="$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\vcruntime140_1.dll" Condition="Exists('$(VSInstallDir)VC\Redist\MSVC\$(VCToolsRedistVersion)\$(Platform)\Microsoft.VC145.CRT\vcruntime140_1.dll')" />
 	</ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

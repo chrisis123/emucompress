@@ -11,4 +11,4 @@ homepage.workspace = true
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-xdvdfs = { package = "xdvdfs", path = "../xdvdfs-core", version = "0.9.0", features = ["sync"] }
+xdvdfs = { package = "xdvdfs", path = "../xdvdfs-core", version = "0.9.0", default-features = false, features = ["std", "read", "write", "sync"] }

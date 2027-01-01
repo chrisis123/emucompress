@@ -1,4 +1,4 @@
-// Copyright (C) 2026 chrisis123 and emucompress contributors
+// Copyright (C) 2026-2027 chrisis123 and emucompress contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "conversion_jobs.h"

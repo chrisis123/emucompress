@@ -2,27 +2,29 @@
 
 emucompress is distributed together with the third-party components listed
 below. Each one stays under its own license. The complete license texts ship in
-the `LICENSES` folder (next to `emucompress_gui.exe` in a release, and at the
-root of the source repository).
+the `LICENSES` folder of every release package, and at the root of the source
+repository.
 
-The emucompress GUI itself is licensed under **GPL-2.0-or-later**; see
+emucompress itself is licensed under **GPL-2.0-or-later**; see
 [`LICENSE`](LICENSE).
 
-## Components in a release folder
+## Components in a release package
+
+File names are those of the Windows packages. `emucompress_gui.exe`,
+`chdman.dll` and `xdvdfs_ffi.dll` are only in the legacy Windows GUI package.
 
 | File | Component | License | Copyright / upstream | License texts |
 | --- | --- | --- | --- | --- |
-| `emucompress_gui.exe` | emucompress GUI, with ZArchive and Zstandard compiled in (see below) | GPL-2.0-or-later (GUI); MIT-0, Unlicense or 0BSD, and BSD-3-Clause for the compiled-in libraries | Copyright (C) 2026 chrisis123 and emucompress contributors | `LICENSE`, `LICENSES/GPL-2.0-or-later.txt`, `LICENSES/third-party/zarchive/` |
+| `emucompress_gui.exe` | emucompress GUI, with ZArchive and Zstandard compiled in (see below) | GPL-2.0-or-later (GUI); MIT-0, Unlicense or 0BSD, and BSD-3-Clause for the compiled-in libraries | Copyright (C) 2026-2027 chrisis123 and emucompress contributors | `LICENSE`, `LICENSES/GPL-2.0-or-later.txt`, `LICENSES/third-party/zarchive/` |
 | `chdman.dll` | chdman, from MAME | BSD-3-Clause (per file, see below) | Copyright MAMEdev and contributors, mainly Aaron Giles; https://github.com/mamedev/mame | `LICENSES/third-party/mame-chdman/` |
 | `xdvdfs_ffi.dll` | xdvdfs and its Rust dependencies | MIT, plus the crate licenses (MIT, Apache-2.0, BSD-3-Clause, Zlib, Unicode-3.0, Unlicense) | Copyright 2023 antangelo; https://github.com/antangelo/xdvdfs | `LICENSES/third-party/xdvdfs/` |
 | `DolphinRVZ.dll` | Dolphin disc I/O, built from the Dolphin source tree | GPL-2.0-or-later, with bundled libraries under their own licenses (see below) | Copyright Dolphin Emulator Project; https://github.com/dolphin-emu/dolphin | `LICENSES/third-party/dolphin/` |
-| Qt 6 libraries (`Qt6Core.dll`, `Qt6Gui.dll`, `Qt6Widgets.dll`, platform plugins), only in builds of the Qt GUI | Qt framework, dynamically linked | LGPL-3.0-only (Qt Open Source) | Copyright (C) The Qt Company Ltd. and other contributors; https://www.qt.io | `LICENSES/LGPL-3.0.txt`, `LICENSES/GPL-3.0.txt` |
+| Qt 6 libraries (`Qt6Core.dll`, `Qt6Gui.dll`, `Qt6Widgets.dll`, platform plugins), only in the Qt GUI packages | Qt framework, dynamically linked | LGPL-3.0-only (Qt Open Source) | Copyright (C) The Qt Company Ltd. and other contributors; https://www.qt.io | `LICENSES/LGPL-3.0.txt`, `LICENSES/GPL-3.0.txt` |
 | Microsoft Visual C++ runtime DLLs (`concrt140.dll`, `msvcp140*.dll`, `vccorlib140.dll`, `vcruntime140*.dll`; which ones depends on the package) | Microsoft Visual C++ runtime | Microsoft redistributable terms | Copyright Microsoft Corporation | Not covered by the licenses in this folder; redistributed under the Visual Studio / Visual C++ Redistributable license terms |
 
 ### Qt GUI, command-line tool, Linux and macOS packages
 
-`emucompress-qt` and `emucompress-cli` (Windows Qt package, Linux AppImages
-and macOS package) have chdman and xdvdfs linked in statically instead of as
+`emucompress-qt` and `emucompress-cli` (Windows, Linux and macOS packages) have chdman and xdvdfs linked in statically instead of as
 `chdman.dll` and `xdvdfs_ffi.dll`. DolphinRVZ stays a separate library
 (`DolphinRVZ.dll`, `libDolphinRVZ.so` or `libDolphinRVZ.dylib`). The notices
 below for chdman, xdvdfs and DolphinRVZ apply to these builds as well.
@@ -52,16 +54,17 @@ The paths in the last column are relative to `LICENSES/third-party/`. The
 ZAR format specification and the XGDTool and Xenia Canary projects were only
 consulted as references; no code from them is included.
 
-### chdman.dll (MAME)
+### chdman (MAME)
 
-`chdman.dll` is built from `source/mame/src/tools/chdman_dll.cpp` and
-`source/mame/src/tools/chdman.cpp`. Those files, `src/lib/util` and `src/osd`
-are `BSD-3-Clause` (some utility files are `MIT` or Public Domain, as stated in
-each file's `license:` header). MAME as a whole is distributed under the GPL,
-but no GPL-only MAME file is part of `chdman.dll`. MAME is a registered
-trademark of Gregory Ember. The Windows ARM64 `chdman.dll` is built from the
-same sources with the root `CMakeLists.txt`, which adds
-`build/cli/chdman_platform.cpp` (GPL-2.0-or-later).
+chdman (`chdman.dll`, or linked into `emucompress-qt` and `emucompress-cli`) is
+built from `source/mame/src/tools/chdman_dll.cpp` and
+`source/mame/src/tools/chdman.cpp` with the root `CMakeLists.txt`, which adds
+`build/cli/chdman_platform.cpp` (GPL-2.0-or-later). The MAME files used from
+`src/tools`, `src/lib/util` and `src/osd` are `BSD-3-Clause` (some utility
+files are `MIT` or Public Domain, as stated in each file's `license:` header;
+texts in `LICENSES/BSD-3-Clause.txt` and `LICENSES/MIT.txt`). MAME as a whole
+is distributed under the GPL, but no GPL-only MAME file is part of chdman. MAME
+is a registered trademark of Gregory Ember.
 
 The MAME sources are a snapshot of upstream commit `89cb461` with these
 emucompress changes: `chdman_dll.cpp` is added, `chdcodec.cpp` aligns LZMA
@@ -69,89 +72,56 @@ allocations (needed on ARM64), and `cdrom.cpp` fixes the metadata written for
 single-session discs and still reads the session markers written by emucompress
 0.73 to 0.81.
 
-Libraries statically linked into `chdman.dll`:
+Libraries statically linked with chdman:
 
 | Library | License | Text |
 | --- | --- | --- |
 | libFLAC (Josh Coalson, Xiph.Org Foundation) | BSD-3-Clause (Xiph) | `flac-Xiph.txt` |
 | zlib (Jean-loup Gailly, Mark Adler) | Zlib | `zlib.txt` |
 | Zstandard (Meta Platforms, Inc.) | BSD-3-Clause (used under the BSD option of its BSD/GPL-2.0 dual license) | `zstd.txt` |
-| LZMA SDK (Igor Pavlov) | Public Domain | Stated in the LZMA SDK sources (`source/mame/3rdparty/lzma/DOC/7zC.txt`) |
-| Expat | MIT | `expat.txt` |
+| LZMA SDK (Igor Pavlov) | Public Domain | Stated in the LZMA SDK sources (`source/mame/3rdparty/lzma/DOC/lzma-sdk.txt`) |
 | utf8proc | MIT, plus Unicode data terms | `utf8proc.txt` |
 
-The upstream MAME copyright and license overview is in
-`LICENSES/third-party/mame-chdman/MAME-COPYING.txt`. The license texts it
-refers to are in `source/mame/docs/legal`.
+The paths in the last column are relative to `LICENSES/third-party/mame-chdman/`.
+The upstream MAME copyright and license overview is in `MAME-COPYING.txt` in
+that folder. The license texts it refers to are in `source/mame/docs/legal`.
 
-### xdvdfs_ffi.dll (xdvdfs)
+### xdvdfs (xdvdfs_ffi.dll)
 
-`xdvdfs_ffi.dll` is built from `source/xdvdfs` (crate `xdvdfs-ffi` with
+xdvdfs (`xdvdfs_ffi.dll`, or linked into `emucompress-qt` and
+`emucompress-cli`) is built from `source/xdvdfs` (crate `xdvdfs-ffi` with
 `xdvdfs-core`), which is `MIT` licensed. The name, version, license expression
-and license text of every Rust crate it was built from is listed in
+and license text of every Rust crate it is built from are listed in
 `LICENSES/third-party/xdvdfs/rust-crates-LICENSES.txt`. Crates that are only
 used at build time (procedural macros) are listed there too.
 `proc-bitfield-macros` does not ship a license file; it is a build-time macro
 crate licensed `MIT OR Apache-2.0` according to its `Cargo.toml`.
 
-### DolphinRVZ.dll (Dolphin)
+### DolphinRVZ (Dolphin)
 
-`DolphinRVZ.dll` is built from the Dolphin source tree in `source/dolphin`.
-Most Dolphin code is `GPL-2.0-or-later`; parts are derived from other projects
-under compatible licenses, as marked in the per-file SPDX tags (see
-`LICENSES/third-party/dolphin/Dolphin-COPYING.txt`). The additions made for
-emucompress (`Source/Core/DiscIO/DolphinRVZ.cpp`, `DolphinRVZ.h` and the
-corresponding `CMakeLists.txt` entry) are also `GPL-2.0-or-later`.
+The DolphinRVZ library is built by `source/dolphin-rvz/CMakeLists.txt` from the
+disc image code of the Dolphin source tree in `source/dolphin`; only the
+sources listed there are compiled. Most Dolphin code is `GPL-2.0-or-later`;
+parts are derived from other projects under compatible licenses, as marked in
+the per-file SPDX tags (see `LICENSES/third-party/dolphin/Dolphin-COPYING.txt`).
+The additions made for emucompress (everything in `source/dolphin-rvz`) are
+also `GPL-2.0-or-later`.
 
-Libraries from Dolphin's `Externals` directory that may be linked into the DLL,
-with their licenses (texts in `LICENSES/third-party/dolphin/<name>.txt`):
+Libraries linked into DolphinRVZ, taken from Dolphin's `Externals` (or from the
+versions pinned there), with their licenses (texts in
+`LICENSES/third-party/dolphin/<name>.txt`):
 
 | Library | License |
 | --- | --- |
 | bzip2 | bzip2 license (BSD-style) |
-| liblzma (XZ Utils) | 0BSD / public domain |
-| lz4 | BSD-2-Clause (library) |
-| zstd | BSD-3-Clause |
-| zlib-ng | Zlib |
-| minizip-ng | Zlib |
 | fmt | MIT |
-| xxHash | BSD-2-Clause |
+| liblzma (XZ Utils) | 0BSD / public domain |
 | mbedTLS | Apache-2.0 OR GPL-2.0-or-later |
-| pugixml | MIT |
-| ENet | MIT |
-| ed25519 | Zlib-style |
-| FatFs | FatFs license (BSD-style) |
-| LZO | GPL-2.0-or-later |
-| cpp-optparse | MIT |
-| picojson | BSD-2-Clause |
-| expr | MIT |
-| Dear ImGui | MIT |
-| ImPlot | MIT |
-| SFML | Zlib |
-| libcurl | curl license (MIT-style) |
-| libspng | BSD-2-Clause |
-| miniupnpc | BSD-3-Clause |
-| mGBA | MPL-2.0 |
-| cubeb | ISC |
-| rcheevos | MIT |
-| HIDAPI | BSD-3-Clause / GPL-3.0 / original license |
-| libusb | LGPL-2.1-or-later |
-| SDL | Zlib |
-| SPIRV-Cross | Apache-2.0 |
-| glslang | BSD-3-Clause, with Apache-2.0 and other parts |
-| cpp-ipc | MIT |
-| Windows Implementation Library (wil) | MIT |
-| watcher | MIT |
-| Vulkan-Headers | Apache-2.0 / MIT |
-| Vulkan Memory Allocator | MIT |
-| TinyGLTF | MIT |
-| Bochs disassembler | LGPL-2.1-or-later (see `LICENSES/LGPL-2.1.txt`) |
-| FreeSurround | GPL-2.0-or-later (see `LICENSES/GPL-2.0-or-later.txt`) |
+| zlib-ng | Zlib |
+| zstd | BSD-3-Clause |
 
 Where a library offers several licenses, a license permitted for the combined
-work (GPL-2.0-or-later) is used. The statically linked LGPL-2.1 libraries
-(libusb, the Bochs disassembler) can be replaced by modified versions by
-rebuilding `DolphinRVZ.dll` from the provided source.
+work (GPL-2.0-or-later) is used.
 
 ### Qt (LGPL-3.0)
 
@@ -181,9 +151,9 @@ build files needed to rebuild the binaries, is available at
 > https://github.com/chrisis123/emucompress
 
 The Dolphin and MAME source trees used for the build are in `source/dolphin`
-(a submodule; the emucompress additions are in `source/dolphin-patches`) and
-`source/mame` (reduced to the files needed to build chdman and to supply
-zstd); unmodified upstream versions are at
+(an unmodified submodule; the emucompress additions are in
+`source/dolphin-rvz`) and `source/mame` (reduced to the files needed to build
+chdman and to supply zstd); unmodified upstream versions are at
 https://github.com/dolphin-emu/dolphin and https://github.com/mamedev/mame.
 
 If you received a binary release without the source code, you may request it

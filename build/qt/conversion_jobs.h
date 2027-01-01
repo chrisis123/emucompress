@@ -1,4 +1,4 @@
-// Copyright (C) 2026 chrisis123 and emucompress contributors
+// Copyright (C) 2026-2027 chrisis123 and emucompress contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Conversion logic of the Qt GUI. It mirrors the Win32 GUI (build\emucompress_gui.cpp)

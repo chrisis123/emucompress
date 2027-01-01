@@ -1,4 +1,4 @@
-// Copyright (C) 2026 chrisis123 and emucompress contributors
+// Copyright (C) 2026-2027 chrisis123 and emucompress contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "main_window.h"
@@ -209,7 +209,7 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 		"Append a record of each started and finished operation to emucompress-log.jsonl next to the program "
 		"(one JSON object per line, plain UTF-8). Off by default and reset when the program restarts."));
 	auto *readme = CreateButton(QStringLiteral("README"),
-		QStringLiteral("Open the README with usage notes and build details."));
+		QStringLiteral("Open the README with usage notes."));
 	auto *about = CreateButton(QStringLiteral("About"), QStringLiteral("Show a short description of emucompress."));
 	for (QPushButton *button : {logging_button_, readme, about})
 		header->addWidget(button, 0, Qt::AlignVCenter);
@@ -1024,7 +1024,7 @@ void MainWindow::ShowAbout()
 		"<p>ZAR conversion is reversible, but the restored image is not byte-identical to the original ISO. WIA and "
 		"GCZ are designed to restore the original ISO exactly, but this is not guaranteed for scrubbed or NKit "
 		"images.</p>"
-		"<p>Copyright (C) 2026 chrisis123 and contributors. Licensed under the GNU GPL, version 2 or later, with "
+		"<p>Copyright (C) 2026-2027 chrisis123 and contributors. Licensed under the GNU GPL, version 2 or later, with "
 		"NO WARRANTY. Uses MAME chdman (BSD-3-Clause), xdvdfs (MIT), ZArchive (MIT-0), zstd (BSD-3-Clause), "
 		"Dolphin (GPL-2.0-or-later) and Qt %2 (LGPL-3.0, dynamically linked). Full license texts and third-party "
 		"notices are in LICENSE, THIRD_PARTY_NOTICES.md and the LICENSES folder shipped with this program.</p>")

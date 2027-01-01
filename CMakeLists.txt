@@ -1,19 +1,24 @@
-# Copyright (C) 2026 chrisis123 and emucompress contributors
+# Copyright (C) 2026-2027 chrisis123 and emucompress contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Cross-platform build for the emucompress command line tool and the optional
 # Qt GUI. The Win32 GUI keeps its Visual Studio project in build\ and is not
-# part of this build. DolphinRVZ is built from source\dolphin separately.
+# part of this build apart from the DLLs it loads (chdman, DolphinRVZ).
 
 cmake_minimum_required(VERSION 3.20)
 
-project(emucompress VERSION 0.81 LANGUAGES C CXX)
+project(emucompress VERSION 0.82 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS ON)
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# Compile the files of a project in parallel with the Visual Studio generator.
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+  add_compile_options(/MP)
 endif()
 
 option(EMUCOMPRESS_BUILD_QT_GUI "Build the Qt 6 GUI when Qt 6 Widgets is found" ON)
@@ -28,11 +33,17 @@ set(XDVDFS "${CMAKE_CURRENT_SOURCE_DIR}/source/xdvdfs")
 # build\vs2022 chdman_dll.vcxproj and its ProjectReferences).
 # ---------------------------------------------------------------------------
 
-file(GLOB UTIL_SRC CONFIGURE_DEPENDS "${MAME}/src/lib/util/*.cpp")
+# Only the MAME sources that chdman uses. If a MAME update adds a dependency,
+# linking fails with unresolved symbols; add the missing file here.
+set(UTIL_SRC
+  avhuff.cpp aviio.cpp bitmap.cpp cdrom.cpp chd.cpp chdcodec.cpp corefile.cpp
+  corestr.cpp flac.cpp hashing.cpp huffman.cpp ioprocs.cpp ioprocsstream.cpp
+  md5.cpp palette.cpp path.cpp strformat.cpp timeconv.cpp unicode.cpp
+  vbiparse.cpp)
+list(TRANSFORM UTIL_SRC PREPEND "${MAME}/src/lib/util/")
 
 set(ZLIB_SRC
-  adler32.c compress.c crc32.c deflate.c inffast.c inflate.c infback.c
-  inftrees.c trees.c uncompr.c zutil.c)
+  adler32.c crc32.c deflate.c inffast.c inflate.c inftrees.c trees.c zutil.c)
 list(TRANSFORM ZLIB_SRC PREPEND "${MAME}/3rdparty/zlib/")
 
 file(GLOB ZSTD_SRC CONFIGURE_DEPENDS
@@ -41,10 +52,7 @@ file(GLOB ZSTD_SRC CONFIGURE_DEPENDS
   "${MAME}/3rdparty/zstd/lib/decompress/*.c")
 
 set(LZMA_SRC
-  7zAlloc.c 7zArcIn.c 7zBuf.c 7zBuf2.c 7zCrc.c 7zCrcOpt.c 7zDec.c 7zFile.c
-  7zStream.c Aes.c AesOpt.c Alloc.c Bcj2.c Bra.c Bra86.c BraIA64.c CpuArch.c
-  Delta.c LzFind.c LzFindOpt.c Lzma2Dec.c LzmaDec.c LzmaEnc.c Ppmd7.c Ppmd7Dec.c
-  Sha256.c Sha256Opt.c Sort.c LzFindMt.c Threads.c)
+  CpuArch.c LzFind.c LzFindMt.c LzFindOpt.c LzmaDec.c LzmaEnc.c Threads.c)
 list(TRANSFORM LZMA_SRC PREPEND "${MAME}/3rdparty/lzma/C/")
 
 set(FLAC_SRC
@@ -53,33 +61,26 @@ set(FLAC_SRC
   window.c)
 list(TRANSFORM FLAC_SRC PREPEND "${MAME}/3rdparty/flac/src/libFLAC/")
 
-set(EXPAT_SRC xcs.c xmlparse.c xmlrole.c xmltok.c)
-list(TRANSFORM EXPAT_SRC PREPEND "${MAME}/3rdparty/expat/lib/")
-
 set(OSD_SRC
   ${MAME}/src/osd/osdcore.cpp
-  ${MAME}/src/osd/asio.cpp
   ${MAME}/src/osd/strconv.cpp
   ${MAME}/src/osd/osdsync.cpp)
 
 set(CHDMAN_DEFINITIONS
-  LSB_FIRST CRLF=3 FLAC__NO_DLL PUGIXML_HEADER_ONLY XML_STATIC
+  LSB_FIRST CRLF=3 FLAC__NO_DLL
   _FILE_OFFSET_BITS=64 HAVE_LROUND=1 FLAC__HAS_OGG=0
   "PACKAGE_VERSION=\"1.5.0\"" "SIZE_T_MAX=((size_t)-1)"
-  XML_GE=1 XML_CONTEXT_BYTES=1024 ZSTD_DISABLE_ASM ZLIB_CONST UTF8PROC_STATIC)
+  ZSTD_DISABLE_ASM ZLIB_CONST UTF8PROC_STATIC)
 
 if(WIN32)
   list(APPEND OSD_SRC
 	${MAME}/src/osd/windows/winutf8.cpp
 	${MAME}/src/osd/windows/winutil.cpp
-	${MAME}/src/osd/modules/osdmodule.cpp
-	${MAME}/src/osd/modules/file/windir.cpp
 	${MAME}/src/osd/modules/file/winfile.cpp
 	${MAME}/src/osd/modules/file/winptty.cpp
 	${MAME}/src/osd/modules/file/winsocket.cpp
 	${MAME}/src/osd/modules/lib/osdlib_win32.cpp)
   list(APPEND FLAC_SRC ${MAME}/3rdparty/flac/src/share/win_utf8_io/win_utf8_io.c)
-  list(APPEND EXPAT_SRC ${MAME}/3rdparty/expat/lib/random_rand_s.c)
   # Matches MAME's vs2022 projects (ocore_windows in particular).
   list(APPEND CHDMAN_DEFINITIONS
     OSD_WINDOWS UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
@@ -90,11 +91,9 @@ else()
   # FLAC's compat.h otherwise redefines fseeko/ftello, clashing with stdio.h.
   list(APPEND CHDMAN_DEFINITIONS HAVE_FSEEKO=1)
   list(APPEND OSD_SRC
-	${MAME}/src/osd/modules/file/posixdir.cpp
 	${MAME}/src/osd/modules/file/posixfile.cpp
 	${MAME}/src/osd/modules/file/posixsocket.cpp
 	${MAME}/src/osd/modules/file/posixptty.cpp)
-  list(APPEND CHDMAN_DEFINITIONS XML_DEV_URANDOM)
 endif()
 
 add_library(chdman_core STATIC
@@ -103,7 +102,6 @@ add_library(chdman_core STATIC
   ${ZSTD_SRC}
   ${LZMA_SRC}
   ${FLAC_SRC}
-  ${EXPAT_SRC}
   ${MAME}/3rdparty/utf8proc/utf8proc.c
   ${OSD_SRC}
   ${MAME}/src/tools/chdman_dll.cpp
@@ -113,7 +111,6 @@ target_include_directories(chdman_core PRIVATE
   ${MAME}/src
   ${MAME}/src/lib
   ${MAME}/src/lib/util
-  ${MAME}/src/lib/formats
   ${MAME}/src/osd
   ${MAME}/src/osd/modules
   ${MAME}/src/tools
@@ -123,17 +120,11 @@ target_include_directories(chdman_core PRIVATE
   ${MAME}/3rdparty/lzma/C
   ${MAME}/3rdparty/flac/include
   ${MAME}/3rdparty/flac/src/libFLAC/include
-  ${MAME}/3rdparty/expat/lib
-  ${MAME}/3rdparty/utf8proc
-  ${MAME}/3rdparty/pugixml
-  ${MAME}/3rdparty/asio/include
-  ${MAME}/3rdparty/nanosvg/src
-  ${MAME}/3rdparty/aes128cbc ${MAME}/3rdparty/aes192cbc ${MAME}/3rdparty/aes256cbc
-  ${MAME}/3rdparty/aes128ecb ${MAME}/3rdparty/aes192ecb ${MAME}/3rdparty/aes256ecb)
+  ${MAME}/3rdparty/utf8proc)
 
 if(WIN32)
   target_include_directories(chdman_core PRIVATE
-    ${MAME}/src/emu ${MAME}/src/osd/windows ${MAME}/src/osd/modules/file)
+    ${MAME}/src/osd/windows ${MAME}/src/osd/modules/file)
 endif()
 if(MSVC)
   target_compile_options(chdman_core PRIVATE
@@ -148,18 +139,13 @@ target_compile_definitions(chdman_core PRIVATE
   ${CHDMAN_DEFINITIONS}
   "EMUCOMPRESS_VERSION_STRING=\"${PROJECT_VERSION}\"")
 
-# MAME's archiver.cpp relies on a GCC-only relaxation of const checks.
-target_compile_options(chdman_core PRIVATE
-  $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU>>:-fpermissive>)
-
 target_link_libraries(chdman_core PUBLIC Threads::Threads)
 if(WIN32)
   target_link_libraries(chdman_core PUBLIC shlwapi ws2_32)
 endif()
 
-# chdman.dll for the Win32 GUI where MAME's Visual Studio projects cannot be
-# used: they have no ARM64 configuration.
-option(EMUCOMPRESS_BUILD_CHDMAN_DLL "Build chdman.dll for the Win32 GUI (Windows only)" OFF)
+# chdman.dll for the Win32 GUI.
+option(EMUCOMPRESS_BUILD_CHDMAN_DLL "Build chdman.dll for the Win32 GUI (Windows only)" ${WIN32})
 if(WIN32 AND EMUCOMPRESS_BUILD_CHDMAN_DLL)
   add_library(chdman_dll SHARED build/cli/chdman_platform.cpp)
   set_target_properties(chdman_dll PROPERTIES OUTPUT_NAME chdman)
@@ -207,15 +193,14 @@ target_include_directories(xdvdfs_ffi INTERFACE "${XDVDFS}/include")
 target_link_libraries(xdvdfs_ffi INTERFACE "${XDVDFS_STATIC_LIB}" ${XDVDFS_NATIVE_LIBS})
 
 # ---------------------------------------------------------------------------
-# DolphinRVZ: Dolphin's DiscIO (RVZ, WIA, GCZ). Off by default because the
-# Dolphin build is large. Enable with -DEMUCOMPRESS_BUILD_DOLPHIN=ON; see
-# cmake/DolphinRVZ.cmake.
+# DolphinRVZ: Dolphin's DiscIO (RVZ, WIA, GCZ), built by source\dolphin-rvz
+# from the Dolphin submodule (.github\scripts\fetch-dolphin.sh).
 # ---------------------------------------------------------------------------
 
 option(EMUCOMPRESS_BUILD_DOLPHIN "Build DolphinRVZ from source\\dolphin (RVZ, WIA, GCZ)" OFF)
 
 if(EMUCOMPRESS_BUILD_DOLPHIN)
-  include(cmake/DolphinRVZ.cmake)
+  add_subdirectory(source/dolphin-rvz EXCLUDE_FROM_ALL)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -231,18 +216,13 @@ add_dependencies(emucompress-cli xdvdfs_ffi_build)
 if(EMUCOMPRESS_BUILD_DOLPHIN)
   target_compile_definitions(emucompress-cli PRIVATE EMUCOMPRESS_WITH_DOLPHIN=1)
   target_link_libraries(emucompress-cli PRIVATE dolphin-rvz)
-  add_dependencies(emucompress-cli dolphin_build)
   if(WIN32)
-    add_custom_command(TARGET emucompress-cli POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DOLPHIN_RVZ_LIB}" $<TARGET_FILE_DIR:emucompress-cli>
-      VERBATIM)
-    install(FILES "${DOLPHIN_RVZ_LIB}" DESTINATION bin)
+    install(FILES $<TARGET_FILE:dolphin-rvz> DESTINATION bin)
   else()
-    # Find libDolphinRVZ in the Dolphin build tree, or in ../lib once installed.
+    # Find libDolphinRVZ in ../lib once installed (CMake handles the build tree).
     set_target_properties(emucompress-cli PROPERTIES
-      BUILD_RPATH "${DOLPHIN_RVZ_DIR}"
       INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@loader_path/../lib,$ORIGIN/../lib>")
-    install(FILES "${DOLPHIN_RVZ_LIB}" DESTINATION lib)
+    install(FILES $<TARGET_FILE:dolphin-rvz> DESTINATION lib)
   endif()
 endif()
 
@@ -302,24 +282,18 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
 	if(WIN32)
 	  target_sources(emucompress-qt PRIVATE build/emucompress_gui.rc)
 	elseif(NOT APPLE)
-	  # Keep the static libraries' symbols (zlib, expat) from overriding the system copies Qt uses.
+	  # Keep the static libraries' symbols (zlib) from overriding the system copies Qt uses.
 	  target_link_options(emucompress-qt PRIVATE "LINKER:--exclude-libs,ALL")
 	endif()
 
 	if(EMUCOMPRESS_BUILD_DOLPHIN)
 	  target_compile_definitions(emucompress-qt PRIVATE EMUCOMPRESS_WITH_DOLPHIN=1)
 	  target_link_libraries(emucompress-qt PRIVATE dolphin-rvz)
-	  add_dependencies(emucompress-qt dolphin_build)
-	  if(WIN32)
-		add_custom_command(TARGET emucompress-qt POST_BUILD
-		  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DOLPHIN_RVZ_LIB}" $<TARGET_FILE_DIR:emucompress-qt>
-		  VERBATIM)
-	  else()
+	  if(NOT WIN32)
 		set_target_properties(emucompress-qt PROPERTIES
-		  BUILD_RPATH "${DOLPHIN_RVZ_DIR}"
 		  INSTALL_RPATH "$<IF:$<PLATFORM_ID:Darwin>,@executable_path/../Frameworks,$ORIGIN/../lib>")
 		if(APPLE)
-		  install(FILES "${DOLPHIN_RVZ_LIB}" DESTINATION emucompress-qt.app/Contents/Frameworks)
+		  install(FILES $<TARGET_FILE:dolphin-rvz> DESTINATION emucompress-qt.app/Contents/Frameworks)
 		endif()
 	  endif()
 	endif()
@@ -334,7 +308,8 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
 	add_custom_command(TARGET emucompress-qt POST_BUILD
 	  COMMAND ${CMAKE_COMMAND} -E make_directory ${EMUCOMPRESS_GUI_DOC_BUILD_DIR}
 	  COMMAND ${CMAKE_COMMAND} -E copy_if_different
-		"${CMAKE_CURRENT_SOURCE_DIR}/build/README.md"
+		"${CMAKE_CURRENT_SOURCE_DIR}/README.md"
+		"${CMAKE_CURRENT_SOURCE_DIR}/README-TECHNICAL.md"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
 		"${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
 		${EMUCOMPRESS_GUI_DOC_BUILD_DIR}
@@ -350,7 +325,7 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
 	else()
 	  set(EMUCOMPRESS_GUI_DOC_DIR bin)
 	endif()
-	install(FILES build/README.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${EMUCOMPRESS_GUI_DOC_DIR})
+	install(FILES README.md README-TECHNICAL.md LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${EMUCOMPRESS_GUI_DOC_DIR})
 	install(DIRECTORY LICENSES DESTINATION ${EMUCOMPRESS_GUI_DOC_DIR})
   else()
 	message(STATUS "Qt 6 Widgets not found; emucompress-qt will not be built. "

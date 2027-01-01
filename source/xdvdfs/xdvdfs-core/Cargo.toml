@@ -28,11 +28,11 @@ wax = { version = "0.6.0", default-features = false, optional = true }
 
 [features]
 default = ["std", "read", "write", "logging", "checksum", "ciso_support", "remap"]
-std = ["serde/std", "sha3/std"]
+std = ["serde/std", "sha3?/std"]
 read = []
 write = ["std"]
 logging = ["log"]
-sync = ["maybe-async/is_sync", "ciso/sync"]
+sync = ["maybe-async/is_sync", "ciso?/sync"]
 checksum = ["sha3"]
 ciso_support = ["write", "ciso"]
 remap = ["dep:wax"]
