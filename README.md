@@ -42,7 +42,7 @@ Get the latest release from https://github.com/chrisis123/emucompress/releases.
 
 - **Windows:** extract the zip into its own folder, keep the files together and start `emucompress-qt.exe`.
 - **Linux AppImage:** includes Qt. Make it executable (`chmod +x emucompress-*.AppImage`) and run it. If FUSE is unavailable, add `--appimage-extract-and-run`.
-- **Linux tar.gz:** smaller, uses your distribution's Qt 6. Install it (`sudo apt install libqt6widgets6` on Debian and Ubuntu, `sudo dnf install qt6-qtbase-gui` on Fedora, `sudo pacman -S qt6-base` on Arch), extract the archive and run `bin/emucompress-qt`. The command-line tool `bin/emucompress-cli` does not need Qt.
+- **Linux tar.gz:** smaller, uses your distribution's Qt 6. Install it (`sudo apt install libqt6widgets6 qt6-qpa-plugins` on Debian and Ubuntu, `sudo dnf install qt6-qtbase-gui` on Fedora, `sudo pacman -S qt6-base` on Arch), extract the archive and run `bin/emucompress-qt`. The command-line tool `bin/emucompress-cli` does not need Qt.
 - **macOS:** extract the archive and start `emucompress-qt.app`. The app is not notarized, so on first start allow it under System Settings → Privacy & Security.
 
 The Linux, macOS and Windows ARM64 builds pass automated conversion tests but have had little real-world use. Keep your original files until you have verified the converted ones, and please report problems in the [issue tracker](https://github.com/chrisis123/emucompress/issues).
