@@ -36,7 +36,8 @@ else
 	echo "$sha *$file" | shasum -a 256 -c -
 fi
 if [ "$archive" = zip ]; then
-	unzip -q -o "$file" -d "$dir"
+	# Git Bash has no unzip; Windows' own tar (bsdtar) reads zip files.
+	"$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$file")" -C "$(cygpath -w "$dir")"
 else
 	tar -xzf "$file" -C "$dir"
 fi
