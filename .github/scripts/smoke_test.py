@@ -85,6 +85,64 @@ def test_cd(cli):
         require_identical("data.bin", track)
 
 
+def test_wii_containers(cli):
+    # Two stored 2 MiB blocks with an unused one between them, as WBFS and CISO.
+    block = 2 * 1024 * 1024
+    first = b"RTEST0".ljust(32, b"\x00") + os.urandom(block - 32)
+    third = os.urandom(block)
+    write("expected.iso", first + bytes(block) + third)
+
+    clusters = (143432 * 2 * 0x8000 + block - 1) // block
+    table = bytearray(clusters * 2)
+    table[0:2] = (1).to_bytes(2, "big")
+    table[4:6] = (2).to_bytes(2, "big")
+    header = bytearray(block)
+    header[0:4] = b"WBFS"
+    header[4:8] = (3 * block // 512).to_bytes(4, "big")
+    header[8:10] = bytes((9, 21))  # 512 byte and 2 MiB sectors
+    header[12] = 1
+    header[768:768 + len(table)] = table
+    write("disc.wbfs", bytes(header) + first + third)
+
+    ciso = bytearray(0x8000)
+    ciso[0:4] = b"CISO"
+    ciso[4:8] = block.to_bytes(4, "little")
+    ciso[8], ciso[10] = 1, 1
+    write("disc.ciso", bytes(ciso) + first + third)
+
+    for container in ("wbfs", "ciso"):
+        run(cli, "dolphin", "iso", f"disc.{container}", f"from-{container}.iso")
+        require_identical("expected.iso", f"from-{container}.iso")
+
+
+def test_wiiu(cli):
+    titles = {"base": ("0005000010101A00", "0000", "0005000010101a00_v0"),
+              "update": ("0005000E10101A00", "0020", "0005000e10101a00_v32")}
+    for folder, (title_id, version, _) in titles.items():
+        for part in ("code", "content", "meta"):
+            os.makedirs(os.path.join(folder, part))
+        write(os.path.join(folder, "code", "app.xml"), (
+            f'<app><title_version type="hexBinary" length="2">{version}</title_version>'
+            f'<title_id type="hexBinary" length="8">{title_id}</title_id></app>').encode())
+        write(os.path.join(folder, "content", "data.bin"), os.urandom(3 * 1024 * 1024 + 123))
+        write(os.path.join(folder, "content", "empty.bin"), b"")
+        write(os.path.join(folder, "meta", "meta.xml"), b"<menu/>")
+    run(cli, "wiiu", "pack", "game.wua", "base", "update")
+    run(cli, "wiiu", "unpack", "game.wua", "wua-out")
+    for folder, (_, _, name) in titles.items():
+        for file in ("code/app.xml", "content/data.bin", "content/empty.bin", "meta/meta.xml"):
+            require_identical(os.path.join(folder, file), os.path.join("wua-out", name, file))
+
+    # Repeated sectors and a size that is not a multiple of the WUX sector size.
+    sector = os.urandom(0x8000)
+    write("disc.wud", sector * 50 + os.urandom(0x8000 * 3) + bytes(0x8000 * 40) + sector + b"tail")
+    run(cli, "wiiu", "compress", "disc.wud", "disc.wux")
+    run(cli, "wiiu", "decompress", "disc.wux", "restored.wud")
+    require_identical("disc.wud", "restored.wud")
+    if os.path.getsize("disc.wux") >= os.path.getsize("disc.wud") // 4:
+        sys.exit("FAILED: disc.wux is not deduplicated")
+
+
 def test_cli(cli):
     run(cli, "--version")
     test_cd(cli)
@@ -105,6 +163,9 @@ def test_cli(cli):
         run(cli, "dolphin", disc_format, "gc.iso", f"gc.{disc_format}")
         run(cli, "dolphin", "iso", f"gc.{disc_format}", f"back-{disc_format}.iso")
         require_identical("gc.iso", f"back-{disc_format}.iso")
+
+    test_wii_containers(cli)
+    test_wiiu(cli)
 
 
 def test_gui(gui):

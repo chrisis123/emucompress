@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 #include <atomic>
 
@@ -29,14 +30,20 @@ enum class Operation
 	IsoToWia,
 	WiaToIso,
 	IsoToGcz,
-	GczToIso
+	GczToIso,
+	WiiToIso, // WBFS, CISO or NFS
+	WuaPack,
+	WuaUnpack,
+	WudToWux,
+	WuxToWud
 };
 
 enum class Tool
 {
 	Xdvdfs,
 	Chdman,
-	Dolphin
+	Dolphin,
+	WiiU
 };
 
 // Shared between the worker thread and the UI thread while a job runs.
@@ -63,6 +70,7 @@ struct Job
 	Operation operation = Operation::PackXiso;
 	QString input;
 	QString output;
+	QStringList extra_inputs; // further title folders for WuaPack
 };
 
 constexpr unsigned int kDolphinNoteNkit = 1;

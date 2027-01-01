@@ -1,6 +1,6 @@
 # emucompress
 
-emucompress converts, compresses and extracts disc images for emulators: CHD archives for CD and DVD systems, RVZ, WIA and GCZ for GameCube and Wii, and XISO and ZAR for Xbox and Xbox 360. It runs on Windows, Linux and macOS.
+emucompress converts, compresses and extracts disc images for emulators: CHD archives for CD and DVD systems, RVZ, WIA and GCZ for GameCube and Wii, WUA and WUX for Wii U, and XISO and ZAR for Xbox and Xbox 360. It runs on Windows, Linux and macOS.
 
 ![emucompress](https://raw.githubusercontent.com/chrisis123/emucompress/main/build/emucompress-qt.png)
 
@@ -15,6 +15,11 @@ emucompress converts, compresses and extracts disc images for emulators: CHD arc
 | | Extract DVD | `.chd` | `.iso` |
 | GameCube / Wii | ISO to RVZ, WIA or GCZ | `.iso`, `.gcm` | `.rvz`, `.wia`, `.gcz` |
 | | RVZ, WIA or GCZ to ISO | `.rvz`, `.wia`, `.gcz` | `.iso` |
+| | WBFS/NFS to ISO | `.wbfs`, `.ciso`, `hif_000000.nfs` | `.iso` |
+| Wii U | Folders to WUA (for Cemu) | title folders (`code`, `content`, `meta`) | `.wua` |
+| | WUA to folders | `.wua` | folders |
+| | WUD to WUX | `.wud` | `.wux` |
+| | WUX to WUD | `.wux` | `.wud` |
 | Xbox | ISO to XISO | `.iso` | `.xiso.iso` |
 | | XISO to folder | `.xiso.iso` | folder |
 | | XISO to ISO | `.xiso.iso` | `.iso` |
@@ -51,11 +56,15 @@ The Linux, macOS and Windows ARM64 builds pass automated conversion tests but ha
 
 1. Add files with `Choose files...` (several can be selected) or drag a file onto the window.
 2. Click an operation. It is applied to every selected file, one after another; files that cannot be processed are skipped and listed in a summary at the end.
-3. Output is written beside each input file. To write elsewhere, set a folder with `Change...` on the CD / DVD, GameCube / Wii or Xbox card (`Reset` restores the default).
+3. Output is written beside each input file. To write elsewhere, set a folder with `Change...` on the CD / DVD, GameCube / Wii, Wii U or Xbox card (`Reset` restores the default).
 
-Check the output folder before converting: GameCube/Wii and ZAR operations never overwrite existing files, but other outputs can clash, for example when two inputs have the same name.
+For `Folders to WUA`, drop or add the game folder and, if wanted, its update and DLC folders; all of them go into one `.wua`. No Wii U keys are needed, but the folders must already be decrypted.
 
-`Cancel operation` stops GameCube/Wii and ZAR conversions and removes the incomplete file. CHD and XISO conversions cannot be interrupted safely; the current file finishes and the rest of the batch is skipped.
+`hif_000000.nfs` is the Wii disc inside a Wii U eShop title. Keep it in its `content` folder: the key `code/htk.bin` next to it is used to read it. The resulting ISO is stored decrypted and works in Dolphin, not on a real console.
+
+Check the output folder before converting: GameCube/Wii, Wii U and ZAR operations never overwrite existing files, but other outputs can clash, for example when two inputs have the same name.
+
+`Cancel operation` stops GameCube/Wii, Wii U and ZAR conversions and removes the incomplete file. CHD and XISO conversions cannot be interrupted safely; the current file finishes and the rest of the batch is skipped.
 
 `Logging` records each operation in `emucompress-log.jsonl`, next to the program or, on macOS and for AppImages, in `~/Library/Application Support/emucompress` or `~/.local/share/emucompress`.
 
@@ -65,6 +74,9 @@ Check the output folder before converting: GameCube/Wii and ZAR operations never
 | --- | --- |
 | CHD | The original data. CD images come back as CUE and track files, which may be split differently from the source. |
 | RVZ, WIA, GCZ | The original ISO, bit for bit, if it was a complete, unmodified dump. Data removed from scrubbed, trimmed or NKit images cannot be restored. RVZ compresses best. |
+| WBFS, CISO, NFS | These formats drop the exact disc size or unused data, so the ISO may differ from the original disc. |
+| WUX | The original WUD, bit for bit. |
+| WUA | All files with identical contents. |
 | ZAR | All files with identical contents, but not an identical disc image. Keep the ISO if you need to verify it against a dump database. |
 | XISO | All files, in a rebuilt image layout. |
 
@@ -75,11 +87,15 @@ emucompress-cli chdman <command> [options]    e.g. emucompress-cli chdman create
 emucompress-cli xdvdfs pack <folder-or-iso> <output.xiso.iso>
 emucompress-cli xdvdfs unpack <input.xiso.iso> <folder>
 emucompress-cli dolphin <iso|rvz|wia|gcz> <input> <output>
+emucompress-cli wiiu pack <output.wua> <title-folder>...
+emucompress-cli wiiu unpack <input.wua> <output-folder>
+emucompress-cli wiiu compress <input.wud> <output.wux>
+emucompress-cli wiiu decompress <input.wux> <output.wud>
 ```
 
 ## Legacy Windows interface
 
-The original Windows interface, `emucompress_gui.exe`, is still published as `emucompress-<version>-win-x64-legacy.zip` and `emucompress-<version>-win-arm64-legacy.zip`. It offers the same conversions, but it is no longer the main version and may be removed in a future release.
+The original Windows interface, `emucompress_gui.exe`, is still published as `emucompress-<version>-win-x64-legacy.zip` and `emucompress-<version>-win-arm64-legacy.zip`. It offers the CD / DVD, GameCube / Wii and Xbox conversions (no Wii U, WBFS or NFS), but it is no longer the main version and may be removed in a future release.
 
 ## More information
 

@@ -6,6 +6,8 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -16,6 +18,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressBar>
@@ -28,6 +31,8 @@
 #include <QTimeZone>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 using emu::Operation;
 using emu::Tool;
@@ -100,6 +105,19 @@ QString TooltipFor(Operation operation)
 			"images. You are asked to confirm first.");
 	case Operation::GczToIso:
 		return QStringLiteral("Restore a GameCube or Wii .gcz file to a full .iso image.");
+	case Operation::WiiToIso:
+		return QStringLiteral("Convert a Wii .wbfs or .ciso image, or the Wii disc inside a Wii U eShop title "
+			"(content\\hif_000000.nfs), to a .iso that can then be compressed to RVZ. NFS needs the title's "
+			"code\\htk.bin.");
+	case Operation::WuaPack:
+		return QStringLiteral("Pack extracted Wii U title folders (game, update and DLC with code, content and meta) "
+			"into one compressed .wua file for Cemu.");
+	case Operation::WuaUnpack:
+		return QStringLiteral("Extract the title folders of a .wua file.");
+	case Operation::WudToWux:
+		return QStringLiteral("Compress a Wii U disc image (.wud) to .wux. Lossless and verified after writing.");
+	case Operation::WuxToWud:
+		return QStringLiteral("Restore the original .wud disc image from a .wux file.");
 	}
 	return QString();
 }
@@ -159,6 +177,11 @@ QString JsonString(const QString &text)
 	return quoted;
 }
 
+bool AllFolders(const QStringList &paths)
+{
+	return std::all_of(paths.begin(), paths.end(), [](const QString &path) { return QFileInfo(path).isDir(); });
+}
+
 QString UtcTimestamp()
 {
 	return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
@@ -203,7 +226,7 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 	title->setFont(title_font);
 	titles->addWidget(title);
 	titles->addWidget(new QLabel(QStringLiteral(
-		"Convert and extract Xbox, Xbox 360 ZAR, CHD and GameCube/Wii disc images")));
+		"Convert and extract Xbox, Xbox 360 ZAR, CHD, GameCube/Wii and Wii U images")));
 	header->addLayout(titles, 1);
 	logging_button_ = CreateButton(QStringLiteral("Logging: off"), QStringLiteral(
 		"Append a record of each started and finished operation to emucompress-log.jsonl next to the program "
@@ -245,13 +268,16 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 	folders_[static_cast<size_t>(Tool::Xdvdfs)].display_name = QStringLiteral("XDVDFS");
 	folders_[static_cast<size_t>(Tool::Chdman)].display_name = QStringLiteral("CHDMAN");
 	folders_[static_cast<size_t>(Tool::Dolphin)].display_name = QStringLiteral("GameCube/Wii");
+	folders_[static_cast<size_t>(Tool::WiiU)].display_name = QStringLiteral("Wii U");
 	AddCard(layout, QStringLiteral("CD / DVD"), QStringLiteral("CHDMAN \u00B7 CHD archives"), Tool::Chdman,
 		{Operation::CreateCd, Operation::CreateDvd, Operation::ExtractCd, Operation::ExtractDvd,
 			Operation::ExtractCdToIso});
-	AddCard(layout, QStringLiteral("GameCube / Wii"), QStringLiteral("Dolphin \u00B7 ISO, GCM, RVZ, WIA and GCZ"),
+	AddCard(layout, QStringLiteral("GameCube / Wii"), QStringLiteral("Dolphin \u00B7 ISO, RVZ, WIA, GCZ, WBFS and NFS"),
 		Tool::Dolphin,
 		{Operation::IsoToRvz, Operation::RvzToIso, Operation::IsoToWia, Operation::WiaToIso, Operation::IsoToGcz,
-			Operation::GczToIso});
+			Operation::GczToIso, Operation::WiiToIso});
+	AddCard(layout, QStringLiteral("Wii U"), QStringLiteral("WUA, WUD and WUX \u00B7 no keys needed"), Tool::WiiU,
+		{Operation::WuaPack, Operation::WuaUnpack, Operation::WudToWux, Operation::WuxToWud});
 	AddCard(layout, QStringLiteral("Xbox"), QStringLiteral("XDVDFS \u00B7 ISO, XISO and ZAR"), Tool::Xdvdfs,
 		{Operation::PackXiso, Operation::XisoToIso, Operation::UnpackXiso, Operation::IsoToZar,
 			Operation::ZarToXiso});
@@ -265,8 +291,8 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 	status_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	status_label_->setMinimumHeight(status_label_->fontMetrics().lineSpacing() * 2);
 	cancel_button_ = CreateButton(QStringLiteral("Cancel operation"), QStringLiteral(
-		"Stop the running job and skip the remaining files of a batch. ISO to ZAR, ZAR extraction and GameCube/Wii "
-		"(Dolphin) jobs stop right away; other Xbox and CHD jobs finish the current file first."));
+		"Stop the running job and skip the remaining files of a batch. ISO to ZAR, ZAR extraction, GameCube/Wii "
+		"(Dolphin) and Wii U jobs stop right away; other Xbox and CHD jobs finish the current file first."));
 	progress_bar_ = new QProgressBar;
 	progress_bar_->setRange(0, 100);
 	progress_bar_->setValue(0);
@@ -392,8 +418,16 @@ void MainWindow::RefreshSelection()
 	if (selected_files_.isEmpty())
 	{
 		drop_title_->setText(QStringLiteral("Drop a disc image here"));
-		drop_detail_->SetFullText(QStringLiteral("ISO, GCM, XISO, CUE/GDI, CHD, ZAR, RVZ, WIA and GCZ are supported. "
-			"Drop one file, or choose several for a batch."));
+		drop_detail_->SetFullText(QStringLiteral("ISO, GCM, XISO, CUE/GDI, CHD, ZAR, RVZ, WIA, GCZ, WBFS, CISO, NFS, "
+			"WUA, WUD and WUX are supported. Drop one file, or choose several for a batch."));
+	}
+	else if (selected_files_.size() > 1 && AllFolders(selected_files_))
+	{
+		drop_title_->setText(QStringLiteral("%1 folders selected").arg(selected_files_.size()));
+		QStringList names;
+		for (const QString &path : selected_files_)
+			names.append(QFileInfo(path).fileName());
+		drop_detail_->SetFullText(names.join(QStringLiteral(", ")));
 	}
 	else if (selected_files_.size() == 1)
 	{
@@ -459,7 +493,9 @@ void MainWindow::BrowseFiles()
 {
 	const QString start = selected_files_.isEmpty() ? QString() : QFileInfo(selected_files_.front()).absolutePath();
 	const QStringList files = QFileDialog::getOpenFileNames(this, QStringLiteral("Choose files"), start,
-		QStringLiteral("Disc images (*.iso *.gcm *.cue *.gdi *.chd *.zar *.rvz *.wia *.gcz);;All files (*)"));
+		QStringLiteral(
+				"Disc images (*.iso *.gcm *.cue *.gdi *.chd *.zar *.rvz *.wia *.gcz *.wbfs *.ciso *.nfs *.wua *.wud *.wux)"
+				";;All files (*)"));
 	if (files.isEmpty())
 		return;
 	SetSelection(files);
@@ -496,6 +532,16 @@ void MainWindow::dropEvent(QDropEvent *event)
 		return;
 	}
 	const QString path = urls.first().toLocalFile();
+	QStringList paths;
+	for (const QUrl &url : urls)
+		paths.append(url.toLocalFile());
+	// Several folders (game, update, DLC) can be packed into one WUA.
+	if (paths.size() > 1 && AllFolders(paths))
+	{
+		SetSelection(paths);
+		SetStatus(QStringLiteral("%1 folders selected. Choose an operation.").arg(paths.size()));
+		return;
+	}
 	SetSelection({path});
 	SetStatus(QStringLiteral("Selected: ") + Native(path) + QStringLiteral(". Choose an operation."));
 }
@@ -549,8 +595,66 @@ bool MainWindow::ConfirmFidelity(Operation operation)
 		QMessageBox::Ok) == QMessageBox::Ok;
 }
 
+// One WUA holds several title folders, so they are collected in a list first.
+bool MainWindow::ChooseTitleFolders()
+{
+	QDialog dialog(this);
+	dialog.setWindowTitle(emu::OperationLabel(Operation::WuaPack));
+	auto *layout = new QVBoxLayout(&dialog);
+	auto *hint = new QLabel(QStringLiteral(
+		"Add the game folder and, if wanted, its update and DLC. Each folder holds code, content and meta."));
+	hint->setWordWrap(true);
+	layout->addWidget(hint);
+	auto *list = new QListWidget;
+	list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	for (const QString &path : selected_files_)
+	{
+		if (QFileInfo(path).isDir())
+			list->addItem(Native(path));
+	}
+	layout->addWidget(list);
+	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+	auto *add = buttons->addButton(QStringLiteral("Add folder..."), QDialogButtonBox::ActionRole);
+	auto *remove = buttons->addButton(QStringLiteral("Remove"), QDialogButtonBox::ActionRole);
+	layout->addWidget(buttons);
+	const auto update = [list, buttons] {
+		buttons->button(QDialogButtonBox::Ok)->setEnabled(list->count() > 0);
+	};
+	connect(add, &QPushButton::clicked, &dialog, [&dialog, list, update] {
+		const QString start = list->count() > 0
+			? QFileInfo(list->item(list->count() - 1)->text()).absolutePath()
+			: QString();
+		const QString folder = QFileDialog::getExistingDirectory(&dialog, QStringLiteral("Add title folder"), start);
+		if (!folder.isEmpty() && list->findItems(Native(folder), Qt::MatchExactly).isEmpty())
+			list->addItem(Native(folder));
+		update();
+	});
+	connect(remove, &QPushButton::clicked, &dialog, [list, update] {
+		qDeleteAll(list->selectedItems());
+		update();
+	});
+	connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	update();
+	dialog.resize(560, 320);
+	if (dialog.exec() != QDialog::Accepted)
+		return false;
+
+	QStringList folders;
+	for (int i = 0; i < list->count(); ++i)
+		folders.append(QDir::fromNativeSeparators(list->item(i)->text()));
+	SetSelection(folders);
+	return true;
+}
+
 void MainWindow::BeginOperation(Operation operation)
 {
+	if (operation == Operation::WuaPack && !job_.has_value() && !batch_running_)
+	{
+		if (ChooseTitleFolders())
+			DispatchOperation(operation, selected_files_.front());
+		return;
+	}
 	if (selected_files_.isEmpty())
 	{
 		SetStatus(QStringLiteral("Choose or drop an input file first."));
@@ -590,7 +694,7 @@ bool MainWindow::DispatchOperation(Operation operation, const QString &input)
 {
 	if (!StartOperation(operation, input))
 		return false;
-	LogStart(operation, input);
+	LogStart(operation, operation == Operation::WuaPack ? selected_files_.join(QStringLiteral("; ")) : input);
 	return true;
 }
 
@@ -606,6 +710,8 @@ bool MainWindow::StartOperation(Operation operation, const QString &input)
 	emu::Job job;
 	job.operation = operation;
 	job.input = input;
+	if (operation == Operation::WuaPack)
+		job.extra_inputs = selected_files_.mid(1);
 	job.output = emu::OutputFor(operation, input, FolderFor(emu::ToolFor(operation)).directory);
 	if (emu::OutputMustNotExist(operation) && QFileInfo::exists(job.output))
 	{
@@ -713,7 +819,7 @@ void MainWindow::UpdateProgress()
 	QString label = emu::StartText(job.operation);
 	unsigned long long completed = 0;
 	unsigned long long total = total_bytes;
-	if (job.operation == Operation::IsoToZar)
+	if (job.operation == Operation::IsoToZar || emu::ToolFor(job.operation) == Tool::WiiU)
 	{
 		completed = job_state_.zar_bytes.load();
 	}
@@ -780,6 +886,11 @@ void MainWindow::OnJobFinished(const emu::JobResult &result)
 				if ((result.dolphin_notes & emu::kDolphinNoteWiiGcz) != 0)
 					completion += QStringLiteral(" Note: GCZ saves very little space on Wii discs; RVZ compresses better.");
 			}
+			else if (job.operation == Operation::WiiToIso)
+			{
+				completion += QStringLiteral(" - WBFS, CISO and NFS do not store the exact size or all unused data, so "
+					"the ISO may not be identical to the original disc.");
+			}
 			else if (nkit)
 			{
 				completion += QStringLiteral(
@@ -820,7 +931,8 @@ bool MainWindow::CurrentOperationInterruptible() const
 {
 	if (!job_.has_value())
 		return false;
-	if (emu::ToolFor(job_->operation) == Tool::Dolphin || job_->operation == Operation::IsoToZar)
+	if (emu::ToolFor(job_->operation) == Tool::Dolphin || emu::ToolFor(job_->operation) == Tool::WiiU ||
+		job_->operation == Operation::IsoToZar)
 		return true;
 	// Once the XISO is being built there is no way to stop the packer.
 	return job_->operation == Operation::ZarToXiso && job_state_.zar_phase.load() == 1;
@@ -1019,8 +1131,9 @@ void MainWindow::ShowAbout()
 	QMessageBox::about(this, QStringLiteral("About emucompress"), QStringLiteral(
 		"<p><b>emucompress %1</b><br>A utility for converting and extracting disc images.</p>"
 		"<p>It supports Xbox XDVDFS/XISO images, Xbox 360 ISO to ZAR (ZArchive) conversion, CHD creation and "
-		"extraction, and GameCube/Wii ISO, RVZ, WIA and GCZ conversion. Drop a supported file onto the window and "
-		"choose an operation. Output folders can be selected for each format.</p>"
+		"extraction, GameCube/Wii ISO, RVZ, WIA and GCZ conversion (also from WBFS, CISO and NFS), and Wii U WUA, "
+		"WUD and WUX handling. Drop a supported file onto the window and choose an operation. Output folders can be "
+		"selected for each format.</p>"
 		"<p>ZAR conversion is reversible, but the restored image is not byte-identical to the original ISO. WIA and "
 		"GCZ are designed to restore the original ISO exactly, but this is not guaranteed for scrubbed or NKit "
 		"images.</p>"

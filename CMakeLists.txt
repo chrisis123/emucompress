@@ -204,13 +204,36 @@ if(EMUCOMPRESS_BUILD_DOLPHIN)
 endif()
 
 # ---------------------------------------------------------------------------
-# emucompress-cli: chdman and xdvdfs without any runtime DLL loading.
+# ZArchive (ZAR and WUA) and the Wii U conversions. zstd comes from chdman_core.
+# ---------------------------------------------------------------------------
+
+set(ZARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/source/zarchive")
+add_library(zarchive STATIC
+  ${ZARCHIVE}/src/zarchivewriter.cpp
+  ${ZARCHIVE}/src/zarchivereader.cpp
+  ${ZARCHIVE}/src/sha_256.c)
+target_include_directories(zarchive
+  PUBLIC ${ZARCHIVE}/include
+  PRIVATE ${MAME}/3rdparty/zstd/lib)
+target_link_libraries(zarchive PUBLIC chdman_core)
+
+add_library(wiiu STATIC source/wiiu/wua.cpp source/wiiu/wux.cpp)
+target_include_directories(wiiu
+  PUBLIC source/wiiu
+  PRIVATE ${ZARCHIVE}/src)
+target_link_libraries(wiiu PUBLIC zarchive)
+if(MSVC)
+  target_compile_options(wiiu PRIVATE /utf-8)
+endif()
+
+# ---------------------------------------------------------------------------
+# emucompress-cli: chdman, xdvdfs and Wii U conversions without runtime DLL loading.
 # ---------------------------------------------------------------------------
 
 add_executable(emucompress-cli build/cli/emucompress_cli.cpp)
 target_compile_definitions(emucompress-cli PRIVATE
   "EMUCOMPRESS_VERSION_STRING=\"${PROJECT_VERSION}\"")
-target_link_libraries(emucompress-cli PRIVATE chdman_core xdvdfs_ffi)
+target_link_libraries(emucompress-cli PRIVATE wiiu chdman_core xdvdfs_ffi)
 add_dependencies(emucompress-cli xdvdfs_ffi_build)
 
 if(EMUCOMPRESS_BUILD_DOLPHIN)
@@ -238,26 +261,19 @@ if(EMUCOMPRESS_BUILD_QT_GUI)
   # 6.2 so that the Linux tar.gz can use the distribution's Qt.
   find_package(Qt6 6.2 QUIET COMPONENTS Widgets)
   if(Qt6_FOUND)
-	set(ZARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/source/zarchive")
 	add_executable(emucompress-qt MACOSX_BUNDLE WIN32
 	  build/qt/main.cpp
 	  build/qt/main_window.cpp
 	  build/qt/main_window.h
 	  build/qt/conversion_jobs.cpp
-	  build/qt/conversion_jobs.h
-	  ${ZARCHIVE}/src/zarchivewriter.cpp
-	  ${ZARCHIVE}/src/zarchivereader.cpp
-	  ${ZARCHIVE}/src/sha_256.c)
+	  build/qt/conversion_jobs.h)
 	set_target_properties(emucompress-qt PROPERTIES AUTOMOC ON AUTORCC ON)
 	target_compile_definitions(emucompress-qt PRIVATE
 	  "EMUCOMPRESS_VERSION_STRING=\"${PROJECT_VERSION}\"")
-	target_include_directories(emucompress-qt PRIVATE
-	  ${ZARCHIVE}/include
-	  ${MAME}/3rdparty/zstd/lib)
 	if(MSVC)
 	  target_compile_options(emucompress-qt PRIVATE /utf-8)
 	endif()
-	target_link_libraries(emucompress-qt PRIVATE Qt6::Widgets chdman_core xdvdfs_ffi)
+	target_link_libraries(emucompress-qt PRIVATE Qt6::Widgets wiiu zarchive chdman_core xdvdfs_ffi)
 	add_dependencies(emucompress-qt xdvdfs_ffi_build)
 
 	qt_add_resources(emucompress-qt emucompress_resources

@@ -38,10 +38,11 @@ contains the ICU libraries (`libicu*.so.73`, https://icu.unicode.org) that come
 with the Qt installation; they are under the license in
 `LICENSES/third-party/icu/ICU-LICENSE.txt`.
 
-### ZArchive and Zstandard (compiled into emucompress_gui.exe and the Qt GUI)
+### ZArchive and Zstandard (compiled into emucompress_gui.exe, emucompress-qt and emucompress-cli)
 
 The Xbox 360 ZAR support (ISO to ZAR, ZAR to XISO) uses these libraries,
-which are compiled directly into `emucompress_gui.exe` and `emucompress-qt`.
+which are compiled directly into `emucompress_gui.exe`, `emucompress-qt` and
+`emucompress-cli` (Wii U WUA support uses them too).
 Their sources are in the repository and are unmodified:
 
 | Library | License | Text |
@@ -53,6 +54,14 @@ Their sources are in the repository and are unmodified:
 The paths in the last column are relative to `LICENSES/third-party/`. The
 ZAR format specification and the XGDTool and Xenia Canary projects were only
 consulted as references; no code from them is included.
+
+### Cemu (WUX reading, compiled into emucompress-qt and emucompress-cli)
+
+`source/wiiu/wux.cpp` adapts the WUX reader of
+[Cemu](https://github.com/cemu-project/Cemu)
+(`src/Cafe/Filesystem/WUD/wud.cpp`). The file is licensed under the Mozilla
+Public License 2.0 (`LICENSES/MPL-2.0.txt`); its source is in the repository.
+The WUA layout follows Cemu's, without using its code.
 
 ### chdman (MAME)
 
@@ -167,6 +176,6 @@ or pass on this offer.
 ## Disclaimer
 
 All software is provided "as is", without warranty of any kind. The emucompress
-authors are not affiliated with MAMEdev, the Dolphin Emulator Project,
+authors are not affiliated with MAMEdev, the Dolphin Emulator Project, Cemu,
 antangelo, Microsoft, Nintendo or Xbox. Trademarks are property of their
 owners. Use emucompress only with disc images you are legally entitled to copy.

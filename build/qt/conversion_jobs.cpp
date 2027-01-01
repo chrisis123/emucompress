@@ -3,6 +3,7 @@
 
 #include "conversion_jobs.h"
 
+#include "wiiu.h"
 #include "xdvdfs_ffi.h"
 #include <zarchive/zarchivereader.h>
 #include <zarchive/zarchivewriter.h>
@@ -18,8 +19,6 @@
 #include <QStringDecoder>
 
 #include <algorithm>
-#include <cctype>
-#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -53,6 +52,12 @@ std::string NativeUtf8(const QString &path)
 std::filesystem::path ToFsPath(const QString &path)
 {
 	return std::filesystem::path(path.toStdU16String());
+}
+
+// First part of a Wii disc in a Wii U eShop title: <title>/content/hif_000000.nfs
+bool IsNfs(const QString &input)
+{
+	return QFileInfo(input).fileName().compare(QLatin1String("hif_000000.nfs"), Qt::CaseInsensitive) == 0;
 }
 
 QString ReplaceExtension(const QString &input, const char *extension)
@@ -321,32 +326,6 @@ int ZarOnFileData(const unsigned char *data, size_t length, void *context)
 	return ZarShouldStop(pack);
 }
 
-bool IsReservedDeviceName(std::string stem)
-{
-	for (char &c : stem)
-		c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-	while (!stem.empty() && stem.back() == ' ')
-		stem.pop_back();
-	if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL")
-		return true;
-	return stem.size() == 4 && (stem.compare(0, 3, "COM") == 0 || stem.compare(0, 3, "LPT") == 0) &&
-		stem[3] >= '1' && stem[3] <= '9';
-}
-
-// Names come from an archive that may not be trustworthy, so refuse anything that could
-// escape the extraction folder or name a Windows device.
-bool IsSafeArchiveName(std::string_view name)
-{
-	if (name.empty() || name == "." || name == ".." || name.back() == ' ' || name.back() == '.')
-		return false;
-	for (const unsigned char c : name)
-	{
-		if (c < 0x20 || std::strchr("\\/:*?\"<>|", c) != nullptr)
-			return false;
-	}
-	return !IsReservedDeviceName(std::string(name.substr(0, name.find('.'))));
-}
-
 // ZArchive names may be Windows-1252 rather than UTF-8.
 QString ArchiveName(std::string_view name)
 {
@@ -405,7 +384,7 @@ bool ZarVisit(ZArchiveReader &reader, const std::string &relative, const QString
 			extract.error = QStringLiteral("The archive is damaged (unreadable folder entry)");
 			return false;
 		}
-		if (!IsSafeArchiveName(entry.name))
+		if (!wiiu::IsSafeArchiveName(entry.name))
 		{
 			extract.error = QStringLiteral("The archive contains an unsupported file name: %1")
 				.arg(ArchiveName(entry.name));
@@ -627,6 +606,50 @@ JobResult RunZarToXiso(const Job &job, JobState &state)
 		QFile::remove(job.output);
 	return result;
 }
+
+// The wiiu library never overwrites and removes partial output itself.
+JobResult RunWiiU(const Job &job, JobState &state)
+{
+	const wiiu::Progress progress = [&state](uint64_t done, uint64_t total) {
+		state.total_bytes.store(std::max<unsigned long long>(1, total));
+		state.zar_bytes.store(done);
+		return !state.cancel_requested.load();
+	};
+	const std::filesystem::path input = ToFsPath(job.input);
+	const std::filesystem::path output = ToFsPath(job.output);
+
+	wiiu::Result status;
+	switch (job.operation)
+	{
+	case Operation::WuaPack:
+	{
+		std::vector<std::filesystem::path> folders{input};
+		for (const QString &folder : job.extra_inputs)
+			folders.push_back(ToFsPath(folder));
+		status = wiiu::PackWua(folders, output, progress);
+		break;
+	}
+	case Operation::WuaUnpack: status = wiiu::UnpackWua(input, output, progress); break;
+	case Operation::WudToWux: status = wiiu::CompressWud(input, output, progress); break;
+	default: status = wiiu::DecompressWux(input, output, progress); break;
+	}
+
+	JobResult result;
+	if (status.ok)
+	{
+		result.status = XDVDFS_SUCCESS;
+	}
+	else if (status.canceled)
+	{
+		result.status = XDVDFS_CANCELLED;
+		result.error = QStringLiteral("Conversion canceled by user");
+	}
+	else
+	{
+		result.error = QString::fromStdString(status.error);
+	}
+	return result;
+}
 } // namespace
 
 Tool ToolFor(Operation operation)
@@ -645,7 +668,13 @@ Tool ToolFor(Operation operation)
 	case Operation::WiaToIso:
 	case Operation::IsoToGcz:
 	case Operation::GczToIso:
+	case Operation::WiiToIso:
 		return Tool::Dolphin;
+	case Operation::WuaPack:
+	case Operation::WuaUnpack:
+	case Operation::WudToWux:
+	case Operation::WuxToWud:
+		return Tool::WiiU;
 	default:
 		return Tool::Xdvdfs;
 	}
@@ -671,6 +700,11 @@ QString OperationLabel(Operation operation)
 	case Operation::WiaToIso: return QStringLiteral("WIA to ISO");
 	case Operation::IsoToGcz: return QStringLiteral("ISO to GCZ");
 	case Operation::GczToIso: return QStringLiteral("GCZ to ISO");
+	case Operation::WiiToIso: return QStringLiteral("WBFS/NFS to ISO");
+	case Operation::WuaPack: return QStringLiteral("Folders to WUA");
+	case Operation::WuaUnpack: return QStringLiteral("WUA to folders");
+	case Operation::WudToWux: return QStringLiteral("WUD to WUX");
+	case Operation::WuxToWud: return QStringLiteral("WUX to WUD");
 	}
 	return QString();
 }
@@ -694,7 +728,12 @@ QString StartText(Operation operation)
 	case Operation::IsoToGcz: return QStringLiteral("Compressing GameCube/Wii ISO to GCZ...");
 	case Operation::RvzToIso:
 	case Operation::WiaToIso:
-	case Operation::GczToIso: return QStringLiteral("Converting GameCube/Wii disc image to ISO...");
+	case Operation::GczToIso:
+	case Operation::WiiToIso: return QStringLiteral("Converting GameCube/Wii disc image to ISO...");
+	case Operation::WuaPack: return QStringLiteral("Packing Wii U title folders into WUA...");
+	case Operation::WuaUnpack: return QStringLiteral("Extracting WUA...");
+	case Operation::WudToWux: return QStringLiteral("Compressing WUD to WUX...");
+	case Operation::WuxToWud: return QStringLiteral("Restoring WUD from WUX...");
 	}
 	return QString();
 }
@@ -764,6 +803,26 @@ QString CheckInput(Operation operation, const QString &input)
 		if (!EndsWith(input, ".zar"))
 			return label + QStringLiteral(" requires a .zar input.");
 		break;
+	case Operation::WiiToIso:
+		if (!EndsWith(input, ".wbfs") && !EndsWith(input, ".ciso") && !IsNfs(input))
+			return label + QStringLiteral(" requires a .wbfs, .ciso or hif_000000.nfs input.");
+		break;
+	case Operation::WuaPack:
+		if (!QFileInfo(input).isDir())
+			return label + QStringLiteral(" requires title folders with code, content and meta.");
+		break;
+	case Operation::WuaUnpack:
+		if (!EndsWith(input, ".wua"))
+			return label + QStringLiteral(" requires a .wua input.");
+		break;
+	case Operation::WudToWux:
+		if (!EndsWith(input, ".wud"))
+			return label + QStringLiteral(" requires a .wud input.");
+		break;
+	case Operation::WuxToWud:
+		if (!EndsWith(input, ".wux"))
+			return label + QStringLiteral(" requires a .wux input.");
+		break;
 	}
 	return QString();
 }
@@ -791,13 +850,30 @@ QString OutputFor(Operation operation, const QString &input, const QString &outp
 	case Operation::RvzToIso:
 	case Operation::WiaToIso:
 	case Operation::GczToIso: output = ReplaceExtension(input, "iso"); break;
+	case Operation::WiiToIso:
+	{
+		if (!IsNfs(input))
+		{
+			output = ReplaceExtension(input, "iso");
+			break;
+		}
+		// Name the ISO after the title folder that holds the content folder.
+		QDir title = QFileInfo(input).absoluteDir();
+		title.cdUp();
+		output = title.absolutePath() + QStringLiteral(".iso");
+		break;
+	}
+	case Operation::WuaPack: output = input + QStringLiteral(".wua"); break;
+	case Operation::WuaUnpack: output = input.chopped(4); break;
+	case Operation::WudToWux: output = ReplaceExtension(input, "wux"); break;
+	case Operation::WuxToWud: output = ReplaceExtension(input, "wud"); break;
 	}
 	return InDirectory(output, output_directory);
 }
 
 bool OutputMustNotExist(Operation operation)
 {
-	return ToolFor(operation) == Tool::Dolphin || operation == Operation::IsoToZar ||
+	return ToolFor(operation) == Tool::Dolphin || ToolFor(operation) == Tool::WiiU || operation == Operation::IsoToZar ||
 		operation == Operation::ZarToXiso;
 }
 
@@ -819,6 +895,8 @@ unsigned long long PathSize(const QString &path)
 
 unsigned long long ExpectedTotalBytes(const Job &job)
 {
+	if (ToolFor(job.operation) == Tool::WiiU)
+		return 1; // reported by the conversion itself
 	const unsigned long long size = PathSize(job.input);
 	if (job.operation == Operation::XisoToIso)
 		return std::max(kDualLayerDvdImageSize, size);
@@ -837,6 +915,7 @@ JobResult RunJob(const Job &job, JobState &state)
 		{
 		case Tool::Chdman: return RunChdman(job);
 		case Tool::Dolphin: return RunDolphin(job, state);
+		case Tool::WiiU: return RunWiiU(job, state);
 		default: return RunXdvdfs(job);
 		}
 	}

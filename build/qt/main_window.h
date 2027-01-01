@@ -75,6 +75,7 @@ private:
 	void BrowseFiles();
 	void PickFolder(emu::Tool tool);
 	bool ConfirmFidelity(emu::Operation operation);
+	bool ChooseTitleFolders();
 	void BeginOperation(emu::Operation operation);
 	bool DispatchOperation(emu::Operation operation, const QString &input);
 	bool StartOperation(emu::Operation operation, const QString &input);
@@ -93,7 +94,7 @@ private:
 	void ShowAbout();
 
 	QStringList selected_files_;
-	std::array<OutputFolder, 3> folders_;
+	std::array<OutputFolder, 4> folders_;
 	QList<QPushButton *> operation_buttons_;
 
 	QFrame *drop_zone_ = nullptr;

@@ -1,6 +1,7 @@
 // Copyright (C) 2026-2027 chrisis123 and emucompress contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "wiiu.h"
 #include "xdvdfs_ffi.h"
 
 #include <cstdio>
@@ -47,6 +48,12 @@ void PrintUsage(FILE *stream)
 		"  emucompress-cli xdvdfs unpack <input.xiso.iso> <destination-folder>\n"
 		"  emucompress-cli dolphin <iso|rvz|wia|gcz> <input> <output>\n"
 		"      Needs a build with -DEMUCOMPRESS_BUILD_DOLPHIN=ON\n"
+		"      \"dolphin iso\" also reads .wbfs, .ciso and hif_000000.nfs\n"
+		"  emucompress-cli wiiu pack <output.wua> <title-folder>...\n"
+		"      Title folders hold code, content and meta (game, update, DLC)\n"
+		"  emucompress-cli wiiu unpack <input.wua> <output-folder>\n"
+		"  emucompress-cli wiiu compress <input.wud> <output.wux>\n"
+		"  emucompress-cli wiiu decompress <input.wux> <output.wud>\n"
 		"  emucompress-cli --version\n");
 }
 
@@ -170,6 +177,58 @@ int RunDolphin(const std::vector<std::string> &args)
 #endif
 }
 
+int RunWiiU(const std::vector<std::string> &args)
+{
+	const auto path = [&args](size_t index) {
+		return std::filesystem::path(std::u8string(args[index].begin(), args[index].end()));
+	};
+	const std::string action = args.size() > 2 ? args[2] : std::string();
+	const bool pack = action == "pack";
+	if (pack ? args.size() < 5 : args.size() != 5 ||
+		(action != "unpack" && action != "compress" && action != "decompress"))
+	{
+		PrintUsage(stderr);
+		return 2;
+	}
+
+	int last_percent = -1;
+	const wiiu::Progress progress = [&last_percent](uint64_t done, uint64_t total) {
+		const int percent = total > 0 ? static_cast<int>(done * 100 / total) : 100;
+		if (percent != last_percent)
+		{
+			last_percent = percent;
+			std::fprintf(stderr, "\r%3d%%", percent);
+			std::fflush(stderr);
+		}
+		return true;
+	};
+
+	wiiu::Result result;
+	if (pack)
+	{
+		std::vector<std::filesystem::path> folders;
+		for (size_t index = 4; index < args.size(); ++index)
+			folders.push_back(path(index));
+		result = wiiu::PackWua(folders, path(3), progress);
+	}
+	else if (action == "unpack")
+		result = wiiu::UnpackWua(path(3), path(4), progress);
+	else if (action == "compress")
+		result = wiiu::CompressWud(path(3), path(4), progress);
+	else
+		result = wiiu::DecompressWux(path(3), path(4), progress);
+
+	if (last_percent >= 0)
+		std::fputs("\n", stderr);
+	if (!result.ok)
+	{
+		std::fprintf(stderr, "wiiu %s failed: %s\n", action.c_str(), result.error.c_str());
+		return 1;
+	}
+	std::printf("wiiu %s completed: %s\n", action.c_str(), args[pack ? 3 : 4].c_str());
+	return 0;
+}
+
 int RunCli(const std::vector<std::string> &args)
 {
 	if (args.size() < 2)
@@ -200,6 +259,18 @@ int RunCli(const std::vector<std::string> &args)
 	if (command == "dolphin")
 	{
 		return RunDolphin(args);
+	}
+	if (command == "wiiu")
+	{
+		try
+		{
+			return RunWiiU(args);
+		}
+		catch (const std::exception &exception)
+		{
+			std::fprintf(stderr, "wiiu failed: %s\n", exception.what());
+			return 1;
+		}
 	}
 
 	std::fprintf(stderr, "Unknown command: %s\n\n", command.c_str());

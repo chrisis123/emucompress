@@ -26,9 +26,19 @@ Conversions use Dolphin's DiscIO code, built into `DolphinRVZ` (`DolphinRVZ.dll`
 | WIA | LZMA2 level 5, 2 MiB chunks | Older than RVZ; only needed for compatibility with other tools. |
 | GCZ | zlib, 128 KiB blocks | Saves little on Wii discs, whose data is encrypted. Dolphin versions before 5.0-11893 may refuse some GCZ files. |
 
-Any container Dolphin can read can be converted back to ISO. WBFS and CISO files do not store the exact image size, so convert them to ISO before compressing to WIA or GCZ. An ISO made from a WBFS file contains zeros where the WBFS stored nothing.
+Any container Dolphin can read can be converted back to ISO. WBFS, CISO and NFS files do not store the exact image size, so convert them to ISO before compressing to RVZ, WIA or GCZ. For these inputs emucompress writes the ISO itself, using the standard disc size (GameCube, single-layer or dual-layer Wii) and zeros where nothing is stored; for discs that do not fit a standard size, the ISO ends after the last stored data.
+
+NFS is the format of Wii discs inside Wii U eShop titles (`content/hif_000000.nfs` and following parts, decrypted with `code/htk.bin`). Dolphin's reader returns the partition data decrypted and marks the disc header accordingly, so the ISO is usable in Dolphin only.
 
 Round trips were verified byte-identical (SHA-256) with a GameCube image and a dual-layer Wii image. The application asks for confirmation before creating WIA or GCZ files and notes when the source is an NKit image.
+
+### WUA and WUX (Wii U)
+
+Both are handled by `source/wiiu` without any keys.
+
+- WUA is a [ZArchive](https://github.com/Exzap/ZArchive) whose root holds one folder per title, named `<title id>_v<version>` (16 hex digits), each with `code`, `content` and `meta`, as Cemu reads it. Title ID and version come from `code/app.xml` (or `meta/meta.xml`). Only decrypted (extracted) title folders can be packed.
+- WUX stores each distinct 32 KiB sector of a WUD once. After writing, the WUX is read back and compared with the WUD. `decompress` restores the WUD bit for bit.
+- Existing output files are never overwritten, and archives containing unsafe file names are rejected.
 
 ### XISO (Xbox)
 
@@ -117,11 +127,12 @@ The result is in `build\bin\x64\Release\`. For a different CMake build folder, s
 | `source/dolphin/` | Dolphin submodule |
 | `source/dolphin-rvz/` | `DolphinRVZ` library and the list of Dolphin files it compiles |
 | `source/xdvdfs/`, `source/zarchive/` | xdvdfs (Rust) and ZArchive |
+| `source/wiiu/` | WUA and WUX conversions |
 | `packaging/` | AppImage packaging |
 
 ## Continuous integration
 
-`.github/workflows/build.yml` builds and tests Windows (x64, ARM64), Linux (x86_64 on Ubuntu 22.04, ARM64 on Ubuntu 24.04) and macOS (Apple silicon, Intel) on pushes, pull requests and `v*` tags. Each job runs `.github/scripts/smoke_test.py` (CD, DVD, XISO, RVZ, WIA and GCZ round trips and an application start-up check), also against the packaged programs. The Linux `.tar.gz` files are also tested on clean Ubuntu, Debian and Fedora containers with only the distribution's Qt installed. Compiled objects and Rust dependencies are cached between runs. A `v*` tag publishes the packages as a GitHub release.
+`.github/workflows/build.yml` builds and tests Windows (x64, ARM64), Linux (x86_64 on Ubuntu 22.04, ARM64 on Ubuntu 24.04) and macOS (Apple silicon, Intel) on pushes, pull requests and `v*` tags. Each job runs `.github/scripts/smoke_test.py` (CD, DVD, XISO, RVZ, WIA, GCZ, WUA and WUX round trips, WBFS and CISO conversion and an application start-up check), also against the packaged programs. The Linux `.tar.gz` files are also tested on clean Ubuntu, Debian and Fedora containers with only the distribution's Qt installed. Compiled objects and Rust dependencies are cached between runs. A `v*` tag publishes the packages as a GitHub release.
 
 ## Redistributing
 
