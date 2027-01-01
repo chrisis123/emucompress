@@ -39,7 +39,7 @@ using emu::Tool;
 
 namespace
 {
-const char *kIdleStatus = "Choose files or drag a supported file here";
+const char *kIdleStatus = "Choose or drag a supported file or folder here";
 
 QString Version()
 {
@@ -263,6 +263,9 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 		"batch. You can also drop a single file onto the window."));
 	browse_button_->setDefault(true);
 	drop_layout->addWidget(browse_button_);
+	folder_button_ = CreateButton(QStringLiteral("Choose folder..."), QStringLiteral(
+		"Select a folder as input, for ISO to XISO or Folders to WUA."));
+	drop_layout->addWidget(folder_button_);
 	layout->addWidget(drop_zone_);
 
 	folders_[static_cast<size_t>(Tool::Xdvdfs)].display_name = QStringLiteral("XDVDFS");
@@ -316,6 +319,7 @@ MainWindow::MainWindow(QWidget *parent) : QWidget(parent)
 	connect(readme, &QPushButton::clicked, this, &MainWindow::ShowReadme);
 	connect(about, &QPushButton::clicked, this, &MainWindow::ShowAbout);
 	connect(browse_button_, &QPushButton::clicked, this, &MainWindow::BrowseFiles);
+	connect(folder_button_, &QPushButton::clicked, this, &MainWindow::BrowseFolder);
 	connect(cancel_button_, &QPushButton::clicked, this, &MainWindow::RequestCancel);
 	progress_timer_.setInterval(250);
 	connect(&progress_timer_, &QTimer::timeout, this, &MainWindow::UpdateProgress);
@@ -417,7 +421,7 @@ void MainWindow::RefreshSelection()
 
 	if (selected_files_.isEmpty())
 	{
-		drop_title_->setText(QStringLiteral("Drop a disc image here"));
+		drop_title_->setText(QStringLiteral("Drop a disc image or folder here"));
 		drop_detail_->SetFullText(QStringLiteral("ISO, GCM, XISO, CUE/GDI, CHD, ZAR, RVZ, WIA, GCZ, WBFS, CISO, NFS, "
 			"WUA, WUD and WUX are supported. Drop one file, or choose several for a batch."));
 	}
@@ -433,7 +437,8 @@ void MainWindow::RefreshSelection()
 	{
 		const QFileInfo info(selected_files_.front());
 		drop_title_->setText(info.fileName());
-		drop_detail_->SetFullText(FormatBytes(bytes) + QStringLiteral("   \u00B7   ") + Native(info.absolutePath()));
+		drop_detail_->SetFullText((info.isDir() ? QStringLiteral("Folder") : FormatBytes(bytes)) +
+			QStringLiteral("   \u00B7   ") + Native(info.absolutePath()));
 	}
 	else
 	{
@@ -466,6 +471,7 @@ void MainWindow::RefreshFolders()
 void MainWindow::SetBusy(bool busy)
 {
 	browse_button_->setEnabled(!busy);
+	folder_button_->setEnabled(!busy);
 	for (QPushButton *button : operation_buttons_)
 		button->setEnabled(!busy && (emu::DolphinAvailable() || !button->property("needsDolphin").toBool()));
 	cancel_button_->setEnabled(busy);
@@ -500,6 +506,17 @@ void MainWindow::BrowseFiles()
 		return;
 	SetSelection(files);
 	SetStatus(QStringLiteral("%1 file(s) selected. Choose an operation.").arg(files.size()));
+}
+
+// File dialogs open folders instead of selecting them, so folder inputs need their own dialog.
+void MainWindow::BrowseFolder()
+{
+	const QString start = selected_files_.isEmpty() ? QString() : QFileInfo(selected_files_.front()).absolutePath();
+	const QString folder = QFileDialog::getExistingDirectory(this, QStringLiteral("Choose input folder"), start);
+	if (folder.isEmpty())
+		return;
+	SetSelection({folder});
+	SetStatus(QStringLiteral("Selected: ") + Native(folder) + QStringLiteral(". Choose an operation."));
 }
 
 void MainWindow::PickFolder(Tool tool)
@@ -657,7 +674,7 @@ void MainWindow::BeginOperation(Operation operation)
 	}
 	if (selected_files_.isEmpty())
 	{
-		SetStatus(QStringLiteral("Choose or drop an input file first."));
+		SetStatus(QStringLiteral("Choose or drop an input file or folder first."));
 		return;
 	}
 	if (job_.has_value() || batch_running_)
@@ -1132,7 +1149,7 @@ void MainWindow::ShowAbout()
 		"<p><b>emucompress %1</b><br>A utility for converting and extracting disc images.</p>"
 		"<p>It supports Xbox XDVDFS/XISO images, Xbox 360 ISO to ZAR (ZArchive) conversion, CHD creation and "
 		"extraction, GameCube/Wii ISO, RVZ, WIA and GCZ conversion (also from WBFS, CISO and NFS), and Wii U WUA, "
-		"WUD and WUX handling. Drop a supported file onto the window and choose an operation. Output folders can be "
+		"WUD and WUX handling. Drop a supported file or folder onto the window and choose an operation. Output folders can be "
 		"selected for each format.</p>"
 		"<p>ZAR conversion is reversible, but the restored image is not byte-identical to the original ISO. WIA and "
 		"GCZ are designed to restore the original ISO exactly, but this is not guaranteed for scrubbed or NKit "

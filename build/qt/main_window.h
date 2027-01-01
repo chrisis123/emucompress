@@ -73,6 +73,7 @@ private:
 	void SetStatus(const QString &text);
 
 	void BrowseFiles();
+	void BrowseFolder();
 	void PickFolder(emu::Tool tool);
 	bool ConfirmFidelity(emu::Operation operation);
 	bool ChooseTitleFolders();
@@ -101,6 +102,7 @@ private:
 	QLabel *drop_title_ = nullptr;
 	ElidedLabel *drop_detail_ = nullptr;
 	QPushButton *browse_button_ = nullptr;
+	QPushButton *folder_button_ = nullptr;
 	QPushButton *logging_button_ = nullptr;
 	QLabel *status_label_ = nullptr;
 	QProgressBar *progress_bar_ = nullptr;

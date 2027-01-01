@@ -20,7 +20,7 @@ emucompress converts, compresses and extracts disc images for emulators: CHD arc
 | | WUA to folders | `.wua` | folders |
 | | WUD to WUX | `.wud` | `.wux` |
 | | WUX to WUD | `.wux` | `.wud` |
-| Xbox | ISO to XISO | `.iso` | `.xiso.iso` |
+| Xbox | ISO to XISO | `.iso` or folder | `.xiso.iso` |
 | | XISO to folder | `.xiso.iso` | folder |
 | | XISO to ISO | `.xiso.iso` | `.iso` |
 | | ISO to ZAR (for Xenia) | Xbox 360 `.iso` | `.zar` |
@@ -54,7 +54,7 @@ The Linux, macOS and Windows ARM64 builds pass automated conversion tests but ha
 
 ## Using emucompress
 
-1. Add files with `Choose files...` (several can be selected) or drag a file onto the window.
+1. Add files with `Choose files...` (several can be selected), pick a folder with `Choose folder...`, or drag a file or folder onto the window.
 2. Click an operation. It is applied to every selected file, one after another; files that cannot be processed are skipped and listed in a summary at the end.
 3. Output is written beside each input file. To write elsewhere, set a folder with `Change...` on the CD / DVD, GameCube / Wii, Wii U or Xbox card (`Reset` restores the default).
 
